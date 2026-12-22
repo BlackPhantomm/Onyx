@@ -1,0 +1,3 @@
+# Each Phantom script is its own repo. They are downloaded here when a
+# codespace is made, and never become part of Onyx.
+/scripts/
