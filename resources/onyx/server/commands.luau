@@ -16,6 +16,20 @@ local function size(t)
 end
 
 local actions = {}
+Commands = {}
+
+local function who(source)
+    local record = Players.bySource[source]
+    return source == 0 and "the console" or record and record.name or `#{source}`
+end
+
+local function target(source, text)
+    local record, why = Players.find(tonumber(text) or -1)
+    if not record then
+        reply(source, why == "loading" and "Still loading." or "No such player. Use their number.")
+    end
+    return record
+end
 
 function actions.status(source)
     local state = Core.ready and "ready" or "not ready"
@@ -45,6 +59,41 @@ function actions.player(source, args)
     end
 end
 
+-- /onyx money 3 add cash 500
+function actions.money(source, args)
+    local change = ({ add = Money.add, remove = Money.remove, set = Money.set })[args[3] or ""]
+    local amount = tonumber(args[5])
+    if not change or not amount then
+        return reply(source, "Use: /onyx money <number> add|remove|set <account> <amount>")
+    end
+    local record = target(source, args[2])
+    if not record then
+        return
+    end
+    local now, why = change(record, args[4], amount, `staff: {who(source)}`, "onyx")
+    reply(source, now and `{record.name} now has {Core.dollars(now)} in {args[4]}.` or `Not done: {why}`)
+end
+
+-- /onyx job 3 police 2
+function actions.job(source, args)
+    if not args[3] then
+        return reply(source, "Use: /onyx job <number> <job> [grade]")
+    end
+    local record = target(source, args[2])
+    if not record then
+        return
+    end
+    local ok, why = Jobs.set(record, args[3], tonumber(args[4] or 0), `staff: {who(source)}`)
+    local job = ok and Jobs.get(record)
+    reply(source, job and `{record.name} is now {job.label}, {job.grade.label}.` or `Not done: {why}`)
+end
+
+function actions.jobs(source)
+    for _, job in Jobs.list() do
+        reply(source, `{job.name} ({job.section}): grades 0 to {#job.grades - 1}`)
+    end
+end
+
 function actions.logs(source, args)
     local count = math.clamp(math.floor(tonumber(args[2]) or 10), 1, 30)
     Store.readLogs(count, function(rows, err)
@@ -68,11 +117,64 @@ register_command("onyx", function(source, args)
     end
     local action = actions[args[1] or "status"]
     if not action then
-        return reply(source, "Use: /onyx status, /onyx player <number>, /onyx logs [how many]")
+        return reply(source, "Use: /onyx status, player, money, job, jobs or logs")
     end
     action(source, args)
 end, {
     help = "Onyx: state, a player's data, the log",
-    usage = "/onyx [status | player <number> | logs [how many]]",
-    complete = { { "status", "player", "logs" } },
+    usage = "/onyx [status | player | money | job | jobs | logs]",
+    details = {
+        "status: how Onyx is doing",
+        "player <number>: what is kept about them",
+        "money <number> add|remove|set <account> <amount>",
+        "job <number> <job> [grade]",
+        "jobs: every job there is",
+        "logs [how many]: the last lines of the log",
+    },
+    complete = { { "status", "player", "money", "job", "jobs", "logs" } },
 })
+
+local function forPlayer(name, help, fn)
+    if not name or name == "" then
+        return
+    end
+    register_command(name, function(source)
+        if source == 0 then
+            return print("This one is for players.")
+        end
+        local record = Players.find(source)
+        if not record then
+            return reply(source, "You are still loading, try again in a moment.")
+        end
+        fn(record)
+    end, { help = help })
+end
+
+-- Not with XEL: it has its own.
+function Commands.forPlayers()
+    if Xel.here then
+        return
+    end
+    local names = Config.commands or {}
+    forPlayer(names.money, "What you have", function(record)
+        local money = Money.get(record)
+        local parts = {}
+        for _, account in Config.accounts do
+            table.insert(parts, `{account.label or account.name}: {Core.dollars(money[account.name])}`)
+        end
+        reply(record.source, table.concat(parts, ", "))
+    end)
+    forPlayer(names.job, "Your job", function(record)
+        local job = Jobs.get(record)
+        local duty = if job.hasDuty then (job.onDuty and ", on duty" or ", off duty") else ""
+        reply(record.source, `{job.label}, {job.grade.label}{duty}`)
+    end)
+    forPlayer(names.duty, "Go on or off duty", function(record)
+        local ok, why = Jobs.setDuty(record, not Jobs.get(record).onDuty)
+        if ok then
+            reply(record.source, Jobs.get(record).onDuty and "You are on duty." or "You are off duty.")
+        else
+            reply(record.source, why == "no_duty" and "Your job has no duty." or `Not done: {why}`)
+        end
+    end)
+end

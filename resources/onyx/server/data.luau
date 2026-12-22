@@ -27,16 +27,24 @@ local function send(source, key, value, sync)
     end
 end
 
+-- Kept by Onyx itself. Scripts read them like anything else, and change them with
+-- the functions for money and jobs.
+local OWN = { money = true, job = true, ["job.saved"] = true }
+
+-- Onyx's own values don't take up a script's room.
 local function count(entries)
     local n = 0
-    for _ in entries do
-        n += 1
+    for key in entries do
+        if not OWN[key] then
+            n += 1
+        end
     end
     return n
 end
 
 -- Checks a change and makes it, all in one go: nothing waits in here.
-local function change(entries, source, key, value, options, allowed, most)
+-- `own` is for Onyx's own values: they count even when a game can't be told.
+local function change(entries, source, key, value, options, allowed, most, own)
     if not Core.goodKey(key) then
         return nil, "bad_key"
     end
@@ -62,7 +70,7 @@ local function change(entries, source, key, value, options, allowed, most)
     if size > Core.LIMITS.value then
         return nil, "too_big"
     end
-    if not before and count(entries) >= most then
+    if not own and not before and count(entries) >= most then
         return nil, "too_many"
     end
     -- What isn't said stays as it was.
@@ -79,7 +87,9 @@ local function change(entries, source, key, value, options, allowed, most)
         local ok, err = pcall(send, source, key, copy, sync)
         if not ok then
             Core.say(`couldn't send "{key}": {err}`)
-            return nil, "sync_failed"
+            if not own then
+                return nil, "sync_failed"
+            end
         end
     end
     local entry = { v = copy, sync = sync, save = save }
@@ -87,8 +97,8 @@ local function change(entries, source, key, value, options, allowed, most)
     return true, before, entry
 end
 
-function Data.set(record, key, value, options)
-    local ok, before, entry = change(record.data, record.source, key, value, options, PLAYER_SYNC, Core.LIMITS.keys)
+local function set(record, key, value, options, own)
+    local ok, before, entry = change(record.data, record.source, key, value, options, PLAYER_SYNC, Core.LIMITS.keys, own)
     if not ok then
         return nil, before
     end
@@ -99,8 +109,22 @@ function Data.set(record, key, value, options)
     return true
 end
 
+function Data.set(record, key, value, options)
+    if OWN[key] then
+        return nil, "reserved"
+    end
+    return set(record, key, value, options, false)
+end
+
+function Data.setOwn(record, key, value, options)
+    return set(record, key, value, options, true)
+end
+
 -- Adds to a number in one step, so that two scripts can't undo each other.
 function Data.add(record, key, delta, options)
+    if OWN[key] then
+        return nil, "reserved"
+    end
     if not Core.goodNumber(delta) then
         return nil, "not_a_number"
     end

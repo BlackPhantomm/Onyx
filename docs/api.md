@@ -84,6 +84,57 @@ Global data belongs to the whole server. It has no `"owner"`.
 Start your keys with your script's name, such as `fuel.level`, so that two
 scripts don't use the same one.
 
+## Money
+
+Accounts are in `config/money.luau`: `cash` and `bank` to begin with. Amounts are
+whole numbers above 0. An account never goes below 0, and every change is logged,
+so give a reason.
+
+| SDK, on the server | Call | Gives |
+|---|---|---|
+| `player:GetMoney(account?)` | `GetMoney, source, account?` | What is in it, or all accounts |
+| `player:AddMoney(account, amount, reason?)` | `AddMoney, source, ...` | What is in it now |
+| `player:RemoveMoney(account, amount, reason?)` | `RemoveMoney, source, ...` | What is in it now |
+| `player:SetMoney(account, amount, reason?)` | `SetMoney, source, ...` | What is in it now |
+| `player:MoveMoney(from, to, amount, reason?)` | `MoveMoney, source, ...` | What is left in `from` |
+| `player:TransferMoney(other, account, amount, reason?)` | `TransferMoney, source, toSource, ...` | What this player has left |
+
+Don't look first and take after. Take it, and see if that worked:
+
+```lua
+local left, why = player:RemoveMoney("cash", 50, "Coffee")
+if not left then
+    return player:Notify("You can't pay for that.")
+end
+```
+
+`Move` and `Transfer` do both halves or neither.
+
+## Jobs
+
+Jobs are in `jobs/`, one file for each section. Grades count from 0.
+
+| SDK, on the server | Call | Gives |
+|---|---|---|
+| `player:GetJob()` | `GetJob, source` | The job, below |
+| `player:HasJob(name, grade?, onDuty?)` | `HasJob, source, ...` | true with that grade or higher |
+| `player:SetJob(name, grade?)` | `SetJob, source, ...` | true |
+| `player:SetDuty(onDuty)` | `SetDuty, source, onDuty` | true |
+| `Onyx.GetJobs()` | `GetJobs` | Every job and its grades |
+| `Onyx.GetPlayersByJob(name, onDuty?)` | `GetPlayersByJob` | A list of players |
+
+```lua
+{ name = "police", label = "Police", section = "police", hasDuty = true, onDuty = false,
+  grade = { level = 2, label = "Sergeant", pay = 350, boss = false } }
+```
+
+In the player's game, `Onyx.Get("money")` and `Onyx.Get("job")` have the same, and
+`Onyx.OnChange` says when they change.
+
+**With XEL on the server**, these read XEL's money and jobs. Changing them gives
+`nil, "xel_keeps_it"`: use XEL's own SDK for that. XEL needs a character to be
+chosen first, until then they give `nil, "loading"`.
+
 ## Staff
 
 | SDK, on the server | Call |
@@ -113,6 +164,8 @@ Staff read it with `/onyx logs`. Never log a player's key.
 | `Onyx.OnPlayerReturned` | `onyx:playerReturned` | `player` |
 | `Onyx.OnDataChanged` | `onyx:dataChanged` | `source, key, value, before` |
 | `Onyx.OnGlobalChanged` | `onyx:globalChanged` | `key, value, before` |
+| `Onyx.OnMoneyChanged` | `onyx:moneyChanged` | `source, account, now, change, reason` |
+| `Onyx.OnJobChanged` | `onyx:jobChanged` | `source, job, before`, also for duty |
 | | `onyx:log` | The line: `at, category, script, source, name, text, data` |
 | | `onyx:ready` | The version |
 
@@ -153,6 +206,13 @@ player events themselves have the player's `source` in front.
 | `too_many` | Over 64 values for a player, or 256 global ones |
 | `not_a_number` | `Add` on something else, or with something else |
 | `out_of_range` | `Add` would go past `min` or `max` |
+| `reserved` | `money` and `job` have their own functions |
+| `bad_amount` | Not a whole number above 0 |
+| `not_enough`, `too_much` | An account holds 0 to 1,000,000,000,000 |
+| `no_such_account`, `same_account`, `same_player` | |
+| `no_such_job`, `no_such_grade` | |
+| `no_duty` | That job has no duty |
+| `xel_keeps_it` | XEL is on the server and keeps the money and the jobs |
 | `sync_failed` | FasterMP refused to send it. The value didn't change |
 | `bad_category`, `bad_text` | For the log |
 | `no_such_rank` | From the call `IsStaff`, next to false |

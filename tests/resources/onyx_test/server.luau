@@ -214,6 +214,147 @@ function steps.carsbroken()
     same(call("onyx_cars", "GetCar", "policeriot").section, "police")
 end
 
+local moneySeen, jobSeen = {}, {}
+Onyx.OnMoneyChanged(function(...)
+    table.insert(moneySeen, { ... })
+end)
+Onyx.OnJobChanged(function(source, job, before)
+    table.insert(jobSeen, { source, job.name, job.grade.level, job.onDuty, before.name })
+end)
+
+function steps.money(a, b)
+    local p, q = byName(a), byName(b)
+    same(p:GetMoney(), { cash = 500, bank = 2500 }, "start")
+    same(p:AddMoney("cash", 100, "found"), 600)
+    same(p:RemoveMoney("cash", 600), 0, "down to nothing")
+    refuses("not_enough", p:RemoveMoney("cash", 1))
+    refuses("no_such_account", p:AddMoney("gold", 1))
+    refuses("no_such_account", p:GetMoney("gold"))
+    for _, bad in { 0, -5, 1.5, 0 / 0, math.huge, 1e13, "5", false } do
+        refuses("bad_amount", p:AddMoney("cash", bad))
+        refuses("bad_amount", p:RemoveMoney("cash", bad))
+        refuses("bad_amount", p:TransferMoney(q, "cash", bad))
+        refuses("bad_amount", p:MoveMoney("bank", "cash", bad))
+    end
+    refuses("bad_amount", p:SetMoney("cash", -1))
+    refuses("no_such_account", p:SetMoney("gold", 1))
+    same(p:MoveMoney("bank", "cash", 500), 2000)
+    same(p:GetMoney(), { cash = 500, bank = 2000 }, "moved")
+    refuses("not_enough", p:MoveMoney("bank", "cash", 2001))
+    refuses("same_account", p:MoveMoney("bank", "bank", 1))
+    refuses("no_such_account", p:MoveMoney("bank", "gold", 1))
+    same(p:GetMoney(), { cash = 500, bank = 2000 }, "nothing half done")
+    same(p:TransferMoney(q, "cash", 200, "lent"), 300)
+    same(q:GetMoney("cash"), 700)
+    refuses("not_enough", p:TransferMoney(q, "cash", 301))
+    refuses("same_player", p:TransferMoney(p, "cash", 1))
+    refuses("no_such_player", p:TransferMoney(9999, "cash", 1))
+    same(p:SetMoney("bank", 1e12), 1e12)
+    refuses("too_much", p:AddMoney("bank", 1))
+    same(p:SetMoney("bank", 0), 0)
+    same(p:GetMoney(), { cash = 300, bank = 0 })
+    -- Only through the functions for money.
+    refuses("reserved", p:Set("money", { cash = 1 }))
+    refuses("reserved", p:Add("money", 1))
+    refuses("reserved", p:Set("job", nil))
+    refuses("reserved", p:Set("job.saved", { name = "police", grade = 4 }))
+    -- Their own game sees it, and nobody else's.
+    same(player_data.get(p.source, "onyx:money").cash, 300)
+    same(player_data.is_private(p.source, "onyx:money"), true)
+    same(player_data.get(p.source, "onyx:job.saved"), nil)
+end
+
+function steps.moneyevents(a)
+    same(moneySeen[1], { byName(a).source, "cash", 600, 100, "found" })
+    same(moneySeen[2][4], -600)
+end
+
+function steps.jobs(a)
+    local p = byName(a)
+    same(p:GetJob().name, "unemployed")
+    same(p:GetJob().onDuty, true, "no duty counts as on duty")
+    refuses("no_duty", p:SetDuty(false))
+    refuses("no_such_job", p:SetJob("astronaut", 0))
+    refuses("no_such_grade", p:SetJob("police", 5))
+    refuses("no_such_grade", p:SetJob("police", -1))
+    refuses("no_such_grade", p:SetJob("police", 0.5))
+    refuses("no_such_grade", p:SetJob("police", "2"))
+    same(p:SetJob("police", 2), true)
+    local job = p:GetJob()
+    same(job.grade, { level = 2, label = "Sergeant", pay = 350, boss = false })
+    same(job.onDuty, false, "starts off duty")
+    same(p:HasJob("police"), true)
+    same(p:HasJob("police", 2), true)
+    same(p:HasJob("police", 3), false)
+    same(p:HasJob("police", 0, true), false, "off duty")
+    same(p:HasJob("ambulance"), false)
+    same(#Onyx.GetPlayersByJob("police"), 1)
+    same(#Onyx.GetPlayersByJob("police", true), 0)
+    same(p:SetDuty(true), true)
+    same(#Onyx.GetPlayersByJob("police", true), 1)
+    refuses("bad_value", p:SetDuty("yes"))
+    same(p:SetJob("police", 4), true)
+    same(p:GetJob().onDuty, true, "a new grade keeps the duty")
+    same(p:GetJob().grade.boss, true)
+    same(player_data.get(p.source, "onyx:job").grade.label, "Chief")
+    same(player_data.is_private(p.source, "onyx:job"), true)
+    same(#Onyx.GetJobs(), 4)
+end
+
+function steps.jobevents(a)
+    local src = byName(a).source
+    same(jobSeen[1], { src, "police", 2, false, "unemployed" })
+    same(jobSeen[2], { src, "police", 2, true, "police" })
+    same(jobSeen[3], { src, "police", 4, true, "police" })
+end
+
+function steps.jobis(a, want)
+    local job = byName(a):GetJob()
+    same(`{job.name}.{job.grade.level}.{if job.onDuty then "on" else "off"}`, want)
+end
+
+function steps.hire(a, job)
+    same(byName(a):SetJob(job, 0), true)
+    same(byName(a):SetDuty(true), true)
+end
+
+function steps.bankis(a, want)
+    same(byName(a):GetMoney("bank"), tonumber(want))
+end
+
+-- Money goes round between two players without end.
+function steps.trade(a, b)
+    local p, q = byName(a), byName(b)
+    set_interval(5, function()
+        for i = 1, 5 do
+            p:TransferMoney(q, "bank", 7)
+            q:TransferMoney(p, "cash", 3)
+            q:MoveMoney("bank", "cash", 2)
+        end
+    end)
+end
+
+function steps.xel(a)
+    local p = byName(a)
+    same(p:GetMoney(), { cash = 11, bank = 22, dirty = 33 })
+    same(p:GetMoney("dirty"), 33)
+    refuses("xel_keeps_it", p:AddMoney("cash", 5))
+    refuses("xel_keeps_it", p:SetMoney("cash", 5))
+    refuses("xel_keeps_it", p:SetJob("police", 0))
+    refuses("xel_keeps_it", p:SetDuty(true))
+    local job = p:GetJob()
+    same({ job.name, job.section, job.onDuty, job.grade.pay, job.grade.boss }, { "taxi", "service", true, 40, false })
+    same(p:HasJob("taxi", 1), true)
+    same(player_data.get(p.source, "onyx:money"), nil, "Onyx's own isn't shown")
+    same(player_data.get(p.source, "onyx:job"), nil)
+end
+
+function steps.xelgone(a)
+    -- XEL is being restarted: Onyx must not become the bank meanwhile.
+    refuses("loading", byName(a):GetMoney())
+    refuses("xel_keeps_it", byName(a):AddMoney("cash", 5))
+end
+
 register_command("t", function(source, args)
     if source ~= 0 then
         return

@@ -1,5 +1,6 @@
 // Starts a real FasterMP server in a temporary folder, with Onyx on it, and lets
 // FasterMP's own test bots join. Only the game is missing.
+import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,7 +18,7 @@ if (!exe) {
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export class Server {
-  constructor({ change } = {}) {
+  constructor({ change, extra = [] } = {}) {
     this.dir = mkdtempSync(join(tmpdir(), 'onyxtest-'));
     this.lines = [];
     this.bots = [];
@@ -26,6 +27,7 @@ export class Server {
     for (const name of ['onyx', 'onyx_cars', 'onyx_example']) cpSync(join(root, 'resources', name), join(to, name), { recursive: true });
     for (const name of ['onyx_test', 'onyx_fivem']) cpSync(join(here, 'resources', name), join(to, name), { recursive: true });
     cpSync(join(root, 'resources/onyx/sdk/onyx.luau'), join(to, 'onyx_test/onyx.luau'));
+    for (const [from, name] of extra) cpSync(from, join(to, name), { recursive: true });
     writeFileSync(join(this.dir, 'server.toml'), '');
     change?.(to);
   }
@@ -96,5 +98,18 @@ export class Server {
   async remove() {
     await this.kill();
     rmSync(this.dir, { recursive: true, force: true });
+  }
+}
+
+// A server for one test, and no script may have gone wrong on it.
+export async function withServer(options, fn) {
+  const s = new Server(options);
+  try {
+    await s.start();
+    await s.line(/Onyx \S+ is ready/);
+    await fn(s);
+    assert.deepEqual(s.errors(), []);
+  } finally {
+    await s.remove();
   }
 }

@@ -35,6 +35,53 @@ if SERVER then
         return ask("AddData", self.source, key, amount, options)
     end
 
+    -- Without an account: all of them, such as { cash = 500, bank = 2500 }.
+    function Player:GetMoney(account)
+        return ask("GetMoney", self.source, account)
+    end
+
+    -- These give what is in the account afterwards, or nil and why. Nothing is
+    -- taken when there isn't enough.
+    function Player:AddMoney(account, amount, reason)
+        return ask("AddMoney", self.source, account, amount, reason, resource)
+    end
+
+    function Player:RemoveMoney(account, amount, reason)
+        return ask("RemoveMoney", self.source, account, amount, reason, resource)
+    end
+
+    function Player:SetMoney(account, amount, reason)
+        return ask("SetMoney", self.source, account, amount, reason, resource)
+    end
+
+    -- Between two accounts of this player.
+    function Player:MoveMoney(from, to, amount, reason)
+        return ask("MoveMoney", self.source, from, to, amount, reason, resource)
+    end
+
+    -- To another player: a player, or their source.
+    function Player:TransferMoney(other, account, amount, reason)
+        local to = if type(other) == "table" then other.source else other
+        return ask("TransferMoney", self.source, to, account, amount, reason, resource)
+    end
+
+    function Player:GetJob()
+        return ask("GetJob", self.source)
+    end
+
+    -- With a grade: that grade or higher. With onDuty true: only while on duty.
+    function Player:HasJob(name, grade, onDuty)
+        return ask("HasJob", self.source, name, grade, onDuty) == true
+    end
+
+    function Player:SetJob(name, grade)
+        return ask("SetJob", self.source, name, grade, resource)
+    end
+
+    function Player:SetDuty(onDuty)
+        return ask("SetDuty", self.source, onDuty)
+    end
+
     function Player:IsStaff(rank)
         return ask("IsStaff", self.source, rank) == true
     end
@@ -73,6 +120,29 @@ if SERVER then
             wrap(snapshot)
         end
         return list
+    end
+
+    -- Every job there is, from Onyx's jobs/ folder.
+    function Onyx.GetJobs()
+        return ask("GetJobs") or {}
+    end
+
+    function Onyx.GetPlayersByJob(name, onDuty)
+        local list = ask("GetPlayersByJob", name, onDuty) or {}
+        for _, snapshot in list do
+            wrap(snapshot)
+        end
+        return list
+    end
+
+    -- fn(source, account, now, change, reason)
+    function Onyx.OnMoneyChanged(fn)
+        on("onyx:moneyChanged", fn)
+    end
+
+    -- fn(source, job, before), also when they go on or off duty.
+    function Onyx.OnJobChanged(fn)
+        on("onyx:jobChanged", fn)
     end
 
     -- Works for the console too, which is source 0.

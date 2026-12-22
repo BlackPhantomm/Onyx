@@ -11,4 +11,16 @@ Config = {
 
     -- true: log lines also show in the server console.
     log_to_console = false,
+
+    -- When XEL is on the server, it keeps the money and the jobs, and Onyx only
+    -- reads them, so that nothing is counted twice.
+    -- "auto": look for XEL. "yes": it is there. "no": Onyx keeps them itself.
+    xel = "auto",
+
+    -- What players type. "" turns one off.
+    commands = {
+        money = "money",   -- what they have
+        job = "job",       -- their job and grade
+        duty = "duty",     -- go on or off duty
+    },
 }

@@ -14,20 +14,25 @@ bots. It hasn't been tested in the game yet, and there is no release date.
 
 | Resource | |
 |---|---|
-| `resources/onyx` | The core: players, staff ranks, shared data and the log |
+| `resources/onyx` | The core: players, money, jobs, staff ranks, shared data and the log |
 | `resources/onyx_cars` | Car lists in sections: police, EMS, trucking, custom |
 | `resources/onyx_example` | A small script to copy. It doesn't start by itself |
 
-Money, jobs, items, doors, the settings panel and the XEL side aren't built yet.
+Items, doors and the settings panel aren't built yet.
 
 ## Try it
 
 1. Copy the folders in `resources/` into your server's `resources/`.
 2. In the server console: `refresh`, then `start onyx` and `start onyx_cars`.
-3. Settings are in `onyx/config/`. After a change: `restart onyx`.
+3. Settings are in `onyx/config/`, the jobs in `onyx/jobs/`, one file for each
+   section. After a change: `restart onyx`.
 
 Onyx saves in FasterMP's built-in database, so there is nothing else to install.
-`/onyx` shows staff how it is doing, a player's data and the log.
+`/onyx` shows staff how it is doing, a player's data and the log, and changes
+money and jobs. Players have `/money`, `/job` and `/duty`.
+
+If XEL is on the server, it keeps the money and the jobs. Onyx reads them from
+it, but can't change them yet.
 
 Writing a script? Everything is in [docs/api.md](docs/api.md). How it is tested
 is in [docs/testing.md](docs/testing.md).

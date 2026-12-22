@@ -77,6 +77,26 @@ function Api.SetGlobal(key, value, options)
     return Data.setGlobal(key, value, options)
 end
 
+Api.GetMoney = withPlayer(Money.get)
+Api.AddMoney = withPlayer(Money.add)
+Api.RemoveMoney = withPlayer(Money.remove)
+Api.SetMoney = withPlayer(Money.set)
+Api.MoveMoney = withPlayer(Money.move)
+Api.TransferMoney = withPlayer(function(record, to, ...)
+    local other, why = Players.find(to)
+    if not other then
+        return nil, why
+    end
+    return Money.transfer(record, other, ...)
+end)
+
+Api.GetJob = withPlayer(Jobs.get)
+Api.HasJob = withPlayer(Jobs.has)
+Api.SetJob = withPlayer(Jobs.set)
+Api.SetDuty = withPlayer(Jobs.setDuty)
+Api.GetJobs = Jobs.list
+Api.GetPlayersByJob = Jobs.players
+
 Api.GetRank = Staff.rank
 Api.IsStaff = Staff.is
 Api.Log = Log.add

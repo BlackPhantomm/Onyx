@@ -14,7 +14,7 @@ cargo build --release -p sixm-server
 Then, in this repo:
 
 ```
-SIXM_SERVER=../FasterMP/target/release/sixm-server node --test tests/core.test.mjs
+SIXM_SERVER=../FasterMP/target/release/sixm-server node --test tests/*.test.mjs
 ```
 
 `VERBOSE=1` shows what the server writes.

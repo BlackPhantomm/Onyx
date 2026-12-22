@@ -1,6 +1,6 @@
 -- Shared by the other server files. Everything internal lives in Core.
 Core = {
-    version = "0.1.0",
+    version = "0.2.0",
     ready = false,
     stopping = false,
 }
@@ -13,6 +13,7 @@ Core.LIMITS = {
     log_text = 500,
     log_data = 2048,
     log_waiting = 2000,
+    money = 1e12,         -- the most one account holds
 }
 
 function Core.say(text)
@@ -35,6 +36,18 @@ end
 function Core.goodKey(key)
     return type(key) == "string" and #key >= 1 and #key <= Core.LIMITS.key
         and string.match(key, "^[%w_%.%-]+$") ~= nil
+end
+
+function Core.goodAmount(n)
+    return type(n) == "number" and n > 0 and n <= Core.LIMITS.money and n % 1 == 0
+end
+
+-- 1234567 -> "$1,234,567"
+function Core.dollars(n)
+    local text = string.format("%d", math.abs(n))
+    text = string.gsub(string.reverse(text), "(%d%d%d)", "%1,")
+    text = string.gsub(string.reverse(text), "^,", "")
+    return `{n < 0 and "-" or ""}${text}`
 end
 
 function Core.goodNumber(n)

@@ -17,6 +17,7 @@ on("resource_started", function()
         end
         Data.sendAll(0, Data.globals)
         Core.ready = true
+        Xel.check()
         Core.say(`Onyx {Core.version} is ready`)
         emit("onyx:ready", Core.version)
         for _, p in players() do
@@ -24,6 +25,8 @@ on("resource_started", function()
         end
         Store.trimLogs()
         set_interval(DAY_MS, Store.trimLogs)
+        Jobs.startPay()
+        Commands.forPlayers()
     end)
 end)
 
@@ -52,3 +55,5 @@ on("resource_stopping", function()
 end)
 
 Staff.setup()
+Money.check()
+Jobs.check()

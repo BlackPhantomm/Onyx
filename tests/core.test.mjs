@@ -3,19 +3,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Server, root, sleep } from './harness.mjs';
-
-async function withServer(options, fn) {
-  const s = new Server(options);
-  try {
-    await s.start();
-    await s.line(/Onyx \S+ is ready/);
-    await fn(s);
-    assert.deepEqual(s.errors(), []);
-  } finally {
-    await s.remove();
-  }
-}
+import { Server, root, sleep, withServer } from './harness.mjs';
 
 describe('onyx', { concurrency: 4 }, () => {
 test('data: kept, sent to the right games, refused when wrong', () => withServer({}, async s => {

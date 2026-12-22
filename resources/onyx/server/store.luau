@@ -12,6 +12,15 @@ Store = {
 local BATCH_ITEMS = 40            -- FasterMP takes 64 statements at once
 local BATCH_BYTES = 400 * 1024    -- and 1 MiB of values
 
+-- Everybody who changed goes in one transaction, so that money that went from one
+-- player to another is saved for both or for neither. A statement takes 250
+-- values, so 100 players at 2 each.
+local PLAYERS_EACH = 100
+local function savePlayers(count)
+    local rows = table.concat(table.create(count, "(?, ?)"), ", ")
+    return `UPDATE players SET data = new.column2, last_seen = unixepoch() FROM (VALUES {rows}) AS new WHERE players.id = new.column1`
+end
+
 function Store.open(done)
     db.transaction({
         [[CREATE TABLE IF NOT EXISTS players(
@@ -79,17 +88,25 @@ local function nextBatch()
         batch.bytes += size
     end
 
+    local values, size = {}, 0
     for id, record in Store.players do
-        if full() then
-            return batch
+        if size >= BATCH_BYTES then
+            break
         end
-        -- A write of the same player that is still going comes first.
-        if not Store.writing[id] then
-            local text = encodeRecord(record)
-            add("UPDATE players SET data = ?, last_seen = ? WHERE id = ?", { text, os.time(), id }, #text)
-            batch.players[id] = record
+        local text = encodeRecord(record)
+        table.insert(values, id)
+        table.insert(values, text)
+        size += #text
+        batch.players[id] = record
+        if #values == PLAYERS_EACH * 2 then
+            add(savePlayers(PLAYERS_EACH), values, 0)
+            values = {}
         end
     end
+    if #values > 0 then
+        add(savePlayers(#values / 2), values, 0)
+    end
+    batch.bytes = size
     for key in Store.globals do
         if full() then
             return batch

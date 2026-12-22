@@ -24,6 +24,8 @@ local function finish(record, isJoin)
     if record.id then
         Players.byId[record.id] = record
     end
+    Money.setup(record)
+    Jobs.setup(record, isJoin)
     Data.sendAll(record.source, record.data)
     emit("onyx:playerLoaded", record.source, Players.snapshot(record), isJoin)
 end
