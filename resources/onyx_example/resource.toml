@@ -1,0 +1,5 @@
+description = "Onyx example: a script to start from. Created by BlckPhantom"
+version = "0.1.0"
+server_scripts = ["onyx.luau", "server.luau"]
+client_scripts = ["onyx.luau", "client.luau"]
+autostart = false

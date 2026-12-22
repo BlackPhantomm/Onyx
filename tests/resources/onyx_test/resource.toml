@@ -1,0 +1,2 @@
+description = "Checks Onyx from another script"
+server_scripts = ["onyx.luau", "server.luau"]

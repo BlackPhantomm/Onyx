@@ -7,7 +7,30 @@ Created by BlckPhantom
 A framework for [FasterMP](https://github.com/traidy2222/FasterMP) servers: a
 base that any server can run and any creator can build on.
 
-**Status: design stage.** Nothing is built yet and there is no release date.
+**Status: early.** The base is written and tested on a real server with test
+bots. It hasn't been tested in the game yet, and there is no release date.
+
+## What's here now
+
+| Resource | |
+|---|---|
+| `resources/onyx` | The core: players, staff ranks, shared data and the log |
+| `resources/onyx_cars` | Car lists in sections: police, EMS, trucking, custom |
+| `resources/onyx_example` | A small script to copy. It doesn't start by itself |
+
+Money, jobs, items, doors, the settings panel and the XEL side aren't built yet.
+
+## Try it
+
+1. Copy the folders in `resources/` into your server's `resources/`.
+2. In the server console: `refresh`, then `start onyx` and `start onyx_cars`.
+3. Settings are in `onyx/config/`. After a change: `restart onyx`.
+
+Onyx saves in FasterMP's built-in database, so there is nothing else to install.
+`/onyx` shows staff how it is doing, a player's data and the log.
+
+Writing a script? Everything is in [docs/api.md](docs/api.md). How it is tested
+is in [docs/testing.md](docs/testing.md).
 
 ## The idea
 

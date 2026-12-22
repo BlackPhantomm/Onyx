@@ -1,0 +1,11 @@
+description = "Onyx cars: every car list in one place, in sections. Created by BlckPhantom"
+version = "0.1.0"
+# A new section is a new file in sections/ and a line here.
+server_scripts = [
+    "list.luau",
+    "sections/police.luau",
+    "sections/ems.luau",
+    "sections/trucking.luau",
+    "sections/custom.luau",
+    "server.luau",
+]

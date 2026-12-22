@@ -1,0 +1,163 @@
+# Writing a script on Onyx
+
+Created by BlckPhantom
+
+This page is all of it. If a function isn't here, it doesn't exist. You can hand
+this page to an AI assistant as it is.
+
+## Three ways to call it
+
+| Your script | How |
+|---|---|
+| FasterMP, with the SDK | `Onyx.GetPlayer(source):Get("job")` |
+| FasterMP, without it | `call("onyx", "GetData", source, "job")` |
+| FiveM style | `exports.onyx:GetData(source, "job")` |
+
+They all reach the same data. The SDK is one file: copy
+`resources/onyx/sdk/onyx.luau` into your script and list it first.
+
+```toml
+server_scripts = ["onyx.luau", "server.luau"]
+client_scripts = ["onyx.luau", "client.luau"]
+```
+
+`resources/onyx_example` is a small, complete script to copy.
+
+## Three rules
+
+1. **Nothing waits.** Every call answers at once.
+2. **Look at the answer.** What can't be done gives `nil` and a reason:
+   `local ok, why = player:Set("job", "taxi")`.
+3. **The server decides.** A player's game can read values, never change them.
+   Check whatever a game sends you before you use it.
+
+## Players
+
+| SDK, on the server | Call | Gives |
+|---|---|---|
+| `Onyx.GetPlayer(source)` | `GetPlayer` | A player |
+| `Onyx.GetPlayerById(id)` | `GetPlayerById` | The same, by Onyx id, if they are here |
+| `Onyx.GetPlayers()` | `GetPlayers` | A list of everyone loaded |
+| `Onyx.IsReady()` | `IsReady` | true or false |
+| | `GetVersion` | Text such as `"0.1.0"` |
+
+A player has:
+
+| Field | |
+|---|---|
+| `source` | Their number for this visit |
+| `id` | Their Onyx id. It stays theirs for good. `nil` for a guest |
+| `name` | |
+| `rank` | Their staff rank, or `nil` |
+| `saved` | false for a guest: they have no key, so nothing is kept |
+
+These are as they were when you asked. Ask again after a while.
+
+## Data
+
+A value is anything JSON can hold. `Set` with `nil` removes it.
+
+| SDK, on the server | Call |
+|---|---|
+| `player:Get(key)` | `GetData, source, key` |
+| `player:Set(key, value, options?)` | `SetData, source, key, value, options?` |
+| `player:Add(key, amount, options?)` | `AddData, source, key, amount, options?` |
+| | `GetAllData, source` |
+| `Onyx.GetGlobal(key)` | `GetGlobal, key` |
+| `Onyx.SetGlobal(key, value, options?)` | `SetGlobal, key, value, options?` |
+
+Options:
+
+| Option | |
+|---|---|
+| `save = true` | Kept for the next visit. Without it, it goes when they leave |
+| `sync = "server"` | Only server scripts see it. This is the default |
+| `sync = "owner"` | Their own game sees it too |
+| `sync = "all"` | Every player's game sees it |
+| `min`, `max` | Only for `Add`: refuses instead of going past them |
+
+Options you leave out stay as they were. `Add` changes a number in one step and
+gives the new one, so use it instead of `Get` and then `Set`.
+
+Global data belongs to the whole server. It has no `"owner"`.
+
+Start your keys with your script's name, such as `fuel.level`, so that two
+scripts don't use the same one.
+
+## Staff
+
+| SDK, on the server | Call |
+|---|---|
+| `player:IsStaff(rank?)` | |
+| `Onyx.IsStaff(source, rank?)` | `IsStaff, source, rank?` |
+| | `GetRank, source` |
+
+With a rank, it means that rank or higher. A rank that doesn't exist is always
+false. The console is source 0 and may do everything.
+
+## Log
+
+| SDK, on the server | Call |
+|---|---|
+| `player:Log(category, text, data?)` | |
+| `Onyx.Log(category, text, source?, data?)` | `Log, category, text, { source?, data?, script? }` |
+
+Staff read it with `/onyx logs`. Never log a player's key.
+
+## When something happens
+
+| SDK, on the server | Event | Your function gets |
+|---|---|---|
+| `Onyx.OnPlayerLoaded` | `onyx:playerLoaded` | `player, isJoin` |
+| `Onyx.OnPlayerLeft` | `onyx:playerLeft` | `player, reason` |
+| `Onyx.OnPlayerReturned` | `onyx:playerReturned` | `player` |
+| `Onyx.OnDataChanged` | `onyx:dataChanged` | `source, key, value, before` |
+| `Onyx.OnGlobalChanged` | `onyx:globalChanged` | `key, value, before` |
+| | `onyx:log` | The line: `at, category, script, source, name, text, data` |
+| | `onyx:ready` | The version |
+
+`isJoin` is false for players who were already here when your script or Onyx
+started. `OnPlayerReturned` is for someone whose connection dropped and who is
+back at once: it is still the same visit, and they kept everything. The three
+player events themselves have the player's `source` in front.
+
+## In the player's game
+
+| SDK, in client scripts | |
+|---|---|
+| `Onyx.Get(key, source?)` | This player's value, or another's if it is synced to `"all"` |
+| `Onyx.GetGlobal(key)` | |
+| `Onyx.OnChange(fn)` | `fn(key, value)`, for this player's values |
+| `Onyx.OnGlobalChange(fn)` | `fn(key, value)` |
+
+## Cars
+
+`onyx_cars` holds the car lists, one file for each section.
+
+| Call | Gives |
+|---|---|
+| `call("onyx_cars", "GetSections")` | `{ name, label, count }` of each |
+| `call("onyx_cars", "GetSection", name)` | Its cars |
+| `call("onyx_cars", "GetCar", name)` | `{ name, label, model, price, section }` |
+
+## Reasons
+
+| Reason | |
+|---|---|
+| `loading` | Onyx or the player isn't loaded yet |
+| `no_such_player` | |
+| `bad_key` | A key is 1 to 48 letters, digits, `_`, `.` or `-` |
+| `bad_value` | JSON can't hold it |
+| `bad_options` | An option that doesn't exist |
+| `too_big` | Over 8 KiB, or 2 KiB of `data` in the log |
+| `too_many` | Over 64 values for a player, or 256 global ones |
+| `not_a_number` | `Add` on something else, or with something else |
+| `out_of_range` | `Add` would go past `min` or `max` |
+| `sync_failed` | FasterMP refused to send it. The value didn't change |
+| `bad_category`, `bad_text` | For the log |
+| `no_such_rank` | From the call `IsStaff`, next to false |
+| `no_such_section`, `no_such_car` | From `onyx_cars` |
+
+If Onyx isn't running, `call` gives `nil` and FasterMP's own words.
+FasterMP keeps at most 64 values on a player for all scripts together, synced
+ones only.

@@ -1,0 +1,15 @@
+description = "Onyx core. Created by BlckPhantom"
+version = "0.1.0"
+server_scripts = [
+    "config/settings.luau",
+    "config/staff.luau",
+    "server/util.luau",
+    "server/store.luau",
+    "server/log.luau",
+    "server/staff.luau",
+    "server/data.luau",
+    "server/players.luau",
+    "server/api.luau",
+    "server/commands.luau",
+    "server/main.luau",
+]
