@@ -24,14 +24,14 @@ export class Server {
     this.bots = [];
     const to = join(this.dir, 'resources');
     mkdirSync(to);
-    for (const name of ['onyx', 'onyx_cars', 'onyx_example', 'onyx_admin', 'onyx_characters']) cpSync(join(root, 'resources', name), join(to, name), { recursive: true });
+    for (const name of ['onyx', 'onyx_cars', 'onyx_example', 'onyx_admin', 'onyx_characters', 'onyx_stores']) cpSync(join(root, 'resources', name), join(to, name), { recursive: true });
     for (const name of ['onyx_test', 'onyx_fivem']) cpSync(join(here, 'resources', name), join(to, name), { recursive: true });
     cpSync(join(root, 'resources/onyx/sdk/onyx.luau'), join(to, 'onyx_test/onyx.luau'));
     for (const [from, name] of extra) cpSync(from, join(to, name), { recursive: true });
     writeFileSync(join(this.dir, 'server.toml'), '');
     // The scripts of the tests may do everything, unless a test says otherwise.
     appendFileSync(join(to, 'onyx/config/access.luau'),
-      '\nConfig.access.scripts = { onyx_test = { money = true, jobs = true, gangs = true, items = true, characters = true }, onyx_fivem = { money = true }, onyx_admin = { money = true, jobs = true, gangs = true }, onyx_characters = { characters = true } }\n');
+      '\nConfig.access.scripts = { onyx_test = { money = true, jobs = true, gangs = true, items = true, characters = true }, onyx_fivem = { money = true }, onyx_admin = { money = true, jobs = true, gangs = true }, onyx_characters = { characters = true }, onyx_stores = { money = true, items = true } }\n');
     change?.(to);
   }
   async start() {
@@ -75,8 +75,9 @@ export class Server {
     const m = await this.line(new RegExp(`LOADED ${name} id=(\\S+) join=(\\S+) visits=(\\S+)`), from);
     return { id: m[1], isJoin: m[2], visits: m[3] };
   }
-  connect(name) {
-    const bot = spawn(exe, ['bot', this.address, '--name', name, '--stand', '--key', join(this.dir, name + '.key')], { cwd: this.dir });
+  // `more`: other options of the bot, such as an event to send.
+  connect(name, more = []) {
+    const bot = spawn(exe, ['bot', this.address, '--name', name, '--stand', '--key', join(this.dir, name + '.key'), ...more], { cwd: this.dir });
     if (process.env.VERBOSE) bot.stdout.on('data', d => console.log('   >', String(d).trim()));
     this.bots.push(bot);
   }

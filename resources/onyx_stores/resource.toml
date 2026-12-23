@@ -1,0 +1,5 @@
+description = "Onyx stores: the game's own stores and ATMs with Onyx money. Created by BlckPhantom"
+version = "0.1.0"
+dependencies = ["onyx"]
+server_scripts = ["onyx.luau", "config.luau", "server.luau"]
+client_scripts = ["client.luau"]

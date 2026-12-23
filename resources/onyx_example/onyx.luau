@@ -59,6 +59,11 @@ if SERVER then
         return ask("MoveMoney", self.source, from, to, amount, reason)
     end
 
+    -- Several accounts at once, all or none: { cash = -5, bank = -45 }. Gives all the money.
+    function Player:ChangeMoney(changes, reason)
+        return ask("ChangeMoney", self.source, changes, reason)
+    end
+
     -- To another player: a player, or their source.
     function Player:TransferMoney(other, account, amount, reason)
         local to = if type(other) == "table" then other.source else other
@@ -231,6 +236,11 @@ if SERVER then
     -- your script starts: if not, whoever runs the server is told how to allow it.
     function Onyx.IsAllowed(right)
         return ask("IsAllowed", right) == true
+    end
+
+    -- false when XEL is on the server and keeps it, and while Onyx isn't ready.
+    function Onyx.KeepsMoney()
+        return ask("KeepsMoney") == true
     end
 
     -- fn(source, account, now, change, reason)

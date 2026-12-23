@@ -140,6 +140,7 @@ Api.AddMoney = guarded("money", 3, Money.add)
 Api.RemoveMoney = guarded("money", 3, Money.remove)
 Api.SetMoney = guarded("money", 3, Money.set)
 Api.MoveMoney = guarded("money", 4, Money.move)
+Api.ChangeMoney = guarded("money", 2, Money.change)
 Api.TransferMoney = guarded("money", 4, function(record, to, ...)
     local other, why = Players.find(to)
     if not other then
@@ -147,6 +148,11 @@ Api.TransferMoney = guarded("money", 4, function(record, to, ...)
     end
     return Money.transfer(record, other, ...)
 end)
+
+-- Does Onyx keep the money here? With XEL on the server it doesn't.
+function Api.KeepsMoney()
+    return Core.ready and not Xel.check()
+end
 
 Api.GetJob = withPlayer(Jobs.get)
 Api.HasJob = withPlayer(Jobs.has)

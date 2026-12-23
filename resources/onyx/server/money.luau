@@ -142,6 +142,36 @@ function Money.move(record, from, to, amount, reason, script)
     return apply({ { record, from, -amount }, { record, to, amount } }, reason, script)
 end
 
+-- Several accounts of one player at once: { cash = -5, bank = -45 }. All, or none.
+function Money.change(record, changes, reason, script)
+    if type(changes) ~= "table" then
+        return nil, "bad_amount"
+    end
+    local list, count = {}, 0
+    for name, by in changes do
+        if type(name) ~= "string" or not Money.names[name] then
+            return nil, "no_such_account"
+        elseif type(by) ~= "number" or by ~= 0 and not Core.goodAmount(math.abs(by)) then
+            return nil, "bad_amount"
+        end
+        count += 1
+    end
+    for _, account in Config.accounts do   -- always in the same order, for the log
+        local by = changes[account.name]
+        if by and by ~= 0 then
+            table.insert(list, { record, account.name, by })
+        end
+    end
+    if count == 0 or #list == 0 then
+        return nil, "bad_amount"
+    end
+    local ok, why = apply(list, reason, script)
+    if not ok then
+        return nil, why
+    end
+    return table.clone(record.data.money.v)
+end
+
 function Money.transfer(record, other, account, amount, reason, script)
     if not Core.goodAmount(amount) then
         return nil, "bad_amount"

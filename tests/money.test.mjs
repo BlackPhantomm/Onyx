@@ -21,6 +21,11 @@ test('money: every way to change it, and every way to cheat', () => withServer({
   assert.equal(logs[1].text, '-$600 cash, now $0: no reason given');
 }));
 
+test('money: several accounts at once, all or none', () => withServer({}, async s => {
+  await s.join('Ann');
+  await s.step('change', 'Ann');
+}));
+
 test('jobs: grades, duty, and what is kept', () => withServer({}, async s => {
   await s.join('Ann');
   await s.step('jobs', 'Ann');

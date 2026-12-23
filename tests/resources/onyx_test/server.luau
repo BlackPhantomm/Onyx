@@ -59,6 +59,30 @@ end
 
 local steps = {}
 
+-- Ann starts with $500 cash and $2,500 in the bank.
+function steps.change(name)
+    local p = byName(name)
+    same(p:ChangeMoney({ cash = -100, bank = 100 }, "Move"), { cash = 400, bank = 2600 })
+    same(p:ChangeMoney({ cash = -400, bank = -600 }, "Both"), { cash = 0, bank = 2000 })
+    same(p:ChangeMoney({ cash = 0, bank = 5 }), { cash = 0, bank = 2005 })
+    refuses("not_enough", p:ChangeMoney({ cash = -1, bank = 100 }))
+    refuses("not_enough", p:ChangeMoney({ cash = 100, bank = -2006 }))
+    refuses("too_much", p:ChangeMoney({ cash = 5, bank = 1e12 }))
+    refuses("no_such_account", p:ChangeMoney({ cash = 5, gold = 5 }))
+    for _, bad in { {}, { cash = 0 }, { cash = 1.5 }, { cash = "5" }, { cash = 1e300 }, { cash = 5, bank = -0.5 } } do
+        refuses("bad_amount", p:ChangeMoney(bad))
+    end
+    refuses("bad_amount", p:ChangeMoney("cash"))
+    refuses("bad_amount", p:ChangeMoney())
+    same(p:GetMoney(), { cash = 0, bank = 2005 }, "after what was refused")
+    same(Onyx.KeepsMoney(), true)
+end
+
+function steps.xelkeeps(name)
+    same(Onyx.KeepsMoney(), false)
+    refuses("xel_keeps_it", byName(name):ChangeMoney({ cash = 5 }))
+end
+
 function steps.data(name)
     local p = byName(name)
     same(p:Get("nothing"), nil)

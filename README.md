@@ -17,6 +17,7 @@ bots. It hasn't been tested in the game yet, and there is no release date.
 | `resources/onyx_characters` | The screen where players pick or make their character |
 | `resources/onyx_admin` | The admin menu |
 | `resources/onyx_cars` | Car lists in sections: police, EMS, trucking, custom |
+| `resources/onyx_stores` | The game's own stores and ATMs with Onyx money |
 | `resources/onyx_example` | A small script to copy. It doesn't start by itself |
 
 Items come from [Phantom Inventory](https://github.com/BlackPhantomm/Phantom-Inventory)
@@ -27,7 +28,7 @@ panel aren't built yet.
 
 1. Copy the folders in `resources/` into your server's `resources/`.
 2. In the server console: `refresh`, then `start onyx`, `start onyx_characters`,
-   `start onyx_cars` and `start onyx_admin`.
+   `start onyx_cars`, `start onyx_stores` and `start onyx_admin`.
 3. Settings are in `onyx/config/`, the jobs in `onyx/jobs/` and the gangs in
    `onyx/gangs/`, one file for each section. The two gangs there are examples.
    After a change: `restart onyx`.
@@ -80,6 +81,44 @@ Copy the `phantominventory` folder into `resources/` and start it. Nothing to se
 
 If you had Phantom Inventory before Onyx, what players had goes to the first character
 they play.
+
+## The game's stores and ATMs
+
+`onyx_stores` makes the cash and bank in the game the character's Onyx money. Players pay
+in the game's own stores and pumps and use its ATMs, and Onyx books it and logs it.
+
+It needs `wallet`, a script that comes with FasterMP: `start wallet` in the console.
+
+**If your world is empty** (`empty_world` in `server.toml`), `wallet` may be missing. Copy
+it from `apps/sixm-server/resources/wallet` in FasterMP's code. And leave the stores in:
+
+```toml
+[empty_world_parts]
+hide_cash = false
+block_shops = false
+block_atms = false
+block_rentals = false
+block_world_systems = false
+```
+
+**Things for the inventory.** What is on the list in `onyx_stores/config.luau` goes to
+Phantom Inventory when it is bought. The list starts empty, because the game has its own
+code for each thing:
+
+1. In the game, as an admin and up: `/bought`, then buy a bottle of water.
+2. The server console shows the line for it. Put it in `config.luau` with the name the
+   item has in Phantom Inventory, such as `water`, and your price.
+3. `restart onyx_stores`.
+
+Everything else, guns too, stays in the game's own bag. If somebody can't carry what they
+bought, they get their money back.
+
+- **Payouts of the game are off:** robbed tills, sold things, cash from the ground. The
+  player's game says how much, so a cheater could ask for anything. The switch and its
+  limits are `Config.earn`.
+- The game shows $20,000 in cash at most, its stores break with more. Onyx has the rest.
+- Run no other script that keeps the game's money. With XEL on the server, this one does
+  nothing.
 
 ## The admin menu
 

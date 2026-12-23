@@ -19,8 +19,9 @@ SIXM_SERVER=../FasterMP/target/release/sixm-server node --test tests/*.test.mjs
 
 `VERBOSE=1` shows what the server writes.
 
-`tests/items.test.mjs` needs Phantom Inventory: `INVENTORY=<its phantominventory
-folder>`. Without it, the part that uses items is skipped. The larger tests of the two
+`tests/items.test.mjs` and `tests/stores.test.mjs` need Phantom Inventory:
+`INVENTORY=<its phantominventory folder>`. Without it, the parts that use items are
+skipped. The larger tests of the two
 together are in its repo: `tests/onyx.test.mjs`.
 
 Three of the files don't need the server:

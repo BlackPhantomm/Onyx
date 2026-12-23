@@ -165,6 +165,7 @@ so give a reason.
 | `player:SetMoney(account, amount, reason?)` | `SetMoney, source, ...` | What is in it now |
 | `player:MoveMoney(from, to, amount, reason?)` | `MoveMoney, source, ...` | What is left in `from` |
 | `player:TransferMoney(other, account, amount, reason?)` | `TransferMoney, source, toSource, ...` | What this player has left |
+| `player:ChangeMoney(changes, reason?)` | `ChangeMoney, source, ...` | All their money. `{ cash = -5, bank = -45 }` does both or neither |
 
 Don't look first and take after. Take it, and see if that worked:
 
@@ -175,7 +176,9 @@ if not left then
 end
 ```
 
-`Move` and `Transfer` do both halves or neither.
+`Move`, `Transfer` and `Change` do all of it or nothing.
+
+`Onyx.KeepsMoney()` (`KeepsMoney`) is false while XEL keeps the money, and until Onyx is ready.
 
 ## Jobs
 

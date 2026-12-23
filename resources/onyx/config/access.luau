@@ -20,6 +20,8 @@ Config.access = {
         onyx_admin = { money = true, jobs = true, gangs = true },
         -- The inventory: it hands cash from one player to another.
         phantominventory = { money = true },
+        -- The game's own stores and ATMs: it books what they take, and hands over what was bought.
+        onyx_stores = { money = true, items = true },
         -- The screen where players pick their character.
         onyx_characters = { characters = true },
     },
