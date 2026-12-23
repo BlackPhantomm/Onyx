@@ -44,7 +44,7 @@ end
 
 local Api = {}
 
--- Right is "money", "jobs", "gangs", "items" or "characters". When the answer is no, whoever runs the server is
+-- Right is "money", "jobs", "gangs", "items", "characters", "cars" or "doors". When the answer is no, whoever runs the server is
 -- told how to allow it, so ask when your script starts.
 --
 -- A script that has the right itself can ask it about another one, by name. The
@@ -106,6 +106,10 @@ function Api.GetPlayers()
     end)
     return list
 end
+
+-- Who is near a player or a place, the nearest first, and is this player near it.
+Api.GetNearby = Nearby.list
+Api.IsNear = Nearby.is
 
 Api.GetData = withPlayer(function(record, key)
     local entry = record.data[key]

@@ -7,6 +7,16 @@
 -- Created by BlckPhantom
 Onyx = {}
 
+-- How far apart two things are, height counted. Each is a place { x, y, z, zone } or
+-- what player(), object() gave. nil when one has no place, or they are in different zones.
+function Onyx.Metres(a, b)
+    local from, to = a and (a.pos or a), b and (b.pos or b)
+    if not from or not to or not from.x or not to.x or (a.zone or 0) ~= (b.zone or 0) then
+        return nil
+    end
+    return math.sqrt((from.x - to.x) ^ 2 + (from.y - to.y) ^ 2 + (from.z - to.z) ^ 2)
+end
+
 if SERVER then
     local function ask(name, ...)
         return call("onyx", name, ...)
@@ -191,6 +201,29 @@ if SERVER then
         return list
     end
 
+    -- The players within `metres` of a player or of a place { x, y, z, zone }, the
+    -- nearest first, each with `metres`. Around a player, that player is left out.
+    -- Staff who made themselves invisible are never in it.
+    function Onyx.GetNearby(at, metres)
+        local list, why = ask("GetNearby", at, metres)
+        if not list then
+            return {}, why
+        end
+        for _, snapshot in list do
+            wrap(snapshot)
+        end
+        return list
+    end
+
+    -- Is this player within `metres` of another player or of a place?
+    function Onyx.IsNear(source, at, metres)
+        local near, why = ask("IsNear", source, at, metres)
+        if near == nil then
+            return false, why
+        end
+        return near
+    end
+
     -- Every job there is, from Onyx's jobs/ folder.
     function Onyx.GetJobs()
         return ask("GetJobs") or {}
@@ -232,8 +265,37 @@ if SERVER then
         on("phantominventory:changed", fn)
     end
 
-    -- May this script change "money", "jobs", "gangs" or "items", or pick "characters"? Ask when
-    -- your script starts: if not, whoever runs the server is told how to allow it.
+    -- Doors are kept by Phantom Doorlock. Without it these give nil and why.
+    -- A door: { id, name, group, locked, held, x, y, z }.
+    function Onyx.GetDoors()
+        return call("phantomdoorlock", "GetDoors")
+    end
+
+    function Onyx.GetDoor(id)
+        return call("phantomdoorlock", "GetDoor", id)
+    end
+
+    function Onyx.IsDoorLocked(id)
+        return call("phantomdoorlock", "IsDoorLocked", id)
+    end
+
+    -- Could this player lock and unlock it, by their job, gang, items and the rest?
+    function Onyx.CanOpenDoor(source, id)
+        return call("phantomdoorlock", "CanOpenDoor", source, id)
+    end
+
+    -- These two need the right "doors". `source`, who did it, is for the log.
+    function Onyx.SetDoorLocked(id, locked, source)
+        return call("phantomdoorlock", "SetDoorLocked", id, locked, source)
+    end
+
+    -- Gives how many doors of the group changed.
+    function Onyx.SetDoorGroupLocked(group, locked, source)
+        return call("phantomdoorlock", "SetGroupLocked", group, locked, source)
+    end
+
+    -- May this script change "money", "jobs", "gangs", "items", "cars" or "doors", or pick "characters"?
+    -- Ask when your script starts: if not, whoever runs the server is told how to allow it.
     function Onyx.IsAllowed(right)
         return ask("IsAllowed", right) == true
     end

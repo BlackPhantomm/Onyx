@@ -51,13 +51,12 @@ end
 -- ------------------------------------------------------------- the lock
 
 local function metres(p, car)
-    if not car.object or not p.pos then
+    if not car.object then
         return nil
     end
     -- FasterMP says nothing of a car it was only just asked for.
     local o = object(car.object)
-    local pos, zone = o and o.pos or car.place, o and o.zone or car.place.zone
-    return zone == p.zone and Owned.apart(p.pos, pos) or nil
+    return Onyx.Metres(p, o and o.pos and o or car.place)
 end
 
 -- `id` is the car in the world they looked at, or nil for the nearest one of theirs.
@@ -122,24 +121,12 @@ end
 
 -- Who stands close enough to be given one: { { id, name, metres }, ... }, nearest first.
 function Keys.near(source, car)
-    local p, list = player(source), {}
-    if not p or not p.pos then
-        return list
-    end
-    for other, person in Owned.people do
-        local o = other ~= source and player(other)
-        if o and o.pos and o.zone == p.zone and not Keys.can(other, car) then
-            local far = Owned.apart(p.pos, o.pos)
-            if far <= Config.give_distance then
-                table.insert(list, { id = other, name = person.name, metres = math.floor(far + 0.5), far = far })
-            end
+    local list = {}
+    for _, other in Onyx.GetNearby(source, Config.give_distance) do
+        local person = Owned.people[other.source]
+        if person and not Keys.can(other.source, car) then
+            table.insert(list, { id = other.source, name = person.name, metres = math.floor(other.metres + 0.5) })
         end
-    end
-    table.sort(list, function(a, b)
-        return a.far < b.far
-    end)
-    for _, person in list do
-        person.far = nil
     end
     return list
 end

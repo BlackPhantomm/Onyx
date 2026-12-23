@@ -21,8 +21,9 @@ bots. It hasn't been tested in the game yet, and there is no release date.
 | `resources/onyx_example` | A small script to copy. It doesn't start by itself |
 
 Items come from [Phantom Inventory](https://github.com/BlackPhantomm/Phantom-Inventory)
-0.12.0 or later, in its own repo. Onyx runs without it too. Doors and the settings
-panel aren't built yet.
+0.12.0 or later, in its own repo. Doors come from
+[Phantom Doorlock](https://github.com/BlackPhantomm/phantom-doorlock) 1.5.0 or later. Onyx runs
+without them too. The settings panel isn't built yet.
 
 ## Try it
 
@@ -143,12 +144,24 @@ it with Left Alt.
   line from the server log. There are never more than `count` of them.
 - With XEL on the server, owned cars are off for now.
 
+## Doors
+
+With Phantom Doorlock on the server, doors follow Onyx:
+
+- **Who gets in** is set for each door in its editor, `/doorlock`: a job with its lowest grade, on
+  duty only if you want, a gang, an item, or a player, by the character they play.
+- **Who may edit**: admins and up, also from the admin menu, World. Edits, holds, lockdowns and
+  lockpicks are in the log.
+- **`empty_world = true`** must be in `server.toml`: FasterMP only locks doors in an empty world,
+  and holds 256 at most.
+- Other scripts may lock and unlock doors once you type `onyx allow my_shop doors`.
+
 ## The admin menu
 
 ![The admin menu](docs/onyx-admin.jpg)
 
 F10 or `/admin` opens it, for staff only. It has the players, cars to borrow or to keep, the
-weather and the time, garages and the impound lot, bans, restarting scripts and the log.
+weather and the time, garages and the impound lot, doors, bans, restarting scripts and the log.
 
 - **Who is staff** is set in the server console, with FasterMP's permissions. To
   make everybody in `group.moderator` a moderator:

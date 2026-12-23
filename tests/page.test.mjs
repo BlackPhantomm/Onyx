@@ -180,6 +180,22 @@ test('cars, world and server send their actions', () => withPage({}, async (p) =
   assert.deepEqual(await p.sent(), [['announce', { reason: 'Race at the pier!' }], ['restart', { name: 'my_shop', reason: 'new prices' }], ['unban', { id: 2 }], ['ban', { recent: 9, hours: 0, reason: 'x' }]]);
 }));
 
+const DOORS = { doors: 10, locked: 6, unlocked: 4, used: 37, max: 256 };
+test('doors on the World page', () => withPage({ data: { doors: DOORS } }, async (p) => {
+  await p.tab('World'); const part = p.locator('.doors'), open = part.locator('button'), row = part.locator('.line');
+  const now = async (doors, name) => { await p.tell({ type: 'data', data: { ...p.now, doors } }); await part.scrollIntoViewIfNeeded(); await snap(p, name); return (await row.innerText()).replace(/\s+/g, ' '); };
+  assert.match(await now(DOORS, 'doors'), /^Phantom Doorlock is running Add doors, choose who gets in, lock a whole group OPEN THE DOOR EDITOR$/i);
+  assert.deepEqual((await part.locator('.stat').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').toLowerCase()), ['doors 10', 'locked now 6', 'unlocked now 4', 'used of 256 37']);
+  await open.click(); assert.deepEqual(await p.sent(), [['doors_open', {}]]);
+  // What can be wrong. There is no button for what the editor can't help with.
+  assert.match(await now({ ...DOORS, used: 256 }, 'doors_full'), /No room for more doors All 256 are in use\. That's FasterMP's limit\. Remove one to add another\./); assert.equal(await open.count(), 1);
+  assert.match(await now({ doors: 0, locked: 0, unlocked: 0, used: 0, max: 256 }, 'doors_none'), /No doors yet Open the editor, stand at a door and press Scan & add\./); assert.equal(await open.count(), 1); assert.equal(await part.locator('.stat').count(), 0);
+  assert.equal(await now({ ...DOORS, problem: 'empty_world' }, 'doors_world'), "Doors can't lock yet Set empty_world = true in server.toml, then restart the server.");
+  assert.match(await now({ ...DOORS, problem: 'old_build' }, 'doors_old'), /Update FasterMP/);
+  assert.equal(await now({ off: true }, 'doors_off'), "Phantom Doorlock isn't running Add it to your server's resources, or start it, to lock doors."); assert.equal(await open.count(), 0);
+  await p.tell({ type: 'data', data: { ...p.now, duty: false } }); assert.ok(await open.isDisabled());
+}));
+
 const PLACES = [{ id: 1, kind: 'garage', name: 'Harbor Garage', spots: 3, cars: 14, metres: 210, nearest: 'North Garage' }, { id: 2, kind: 'garage', name: 'North Garage', spots: 1, cars: 6, metres: 2400, nearest: 'Harbor Garage' }, { id: 3, kind: 'impound', name: 'Impound lot', spots: 2, cars: 3, metres: 1100 }];
 test('garages and the impound lot on the World page', () => withPage({ data: { garages: { active: true, list: PLACES } } }, async (p) => {
   await p.tab('World'); await p.locator('#main .btn:text-is("Put the impound lot here")').scrollIntoViewIfNeeded(); await snap(p, 'garages');

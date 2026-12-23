@@ -87,12 +87,11 @@ local function garages(source)
     if not list then
         return nil
     end
-    local p = player(source)
-    local pos, places = p and p.pos, {}
+    local p, places = player(source), {}
     for _, garage in list do
-        local dx, dy, dz = (pos and pos.x or 0) - garage.x, (pos and pos.y or 0) - garage.y, (pos and pos.z or 0) - garage.z
+        local far = Onyx.Metres(p, garage)
         table.insert(places, { id = garage.id, kind = garage.kind, name = garage.name, spots = garage.spots, cars = garage.cars, nearest = garage.nearest,
-            metres = pos and (p.zone or 0) == garage.zone and math.floor(math.sqrt(dx * dx + dy * dy + dz * dz) + 0.5) or nil })
+            metres = far and math.floor(far + 0.5) })
     end
     return { list = places, active = active }
 end
@@ -125,6 +124,7 @@ local function data(source)
         out.world = { hour = w.hour, minute = w.minute, weather = w.weather, cycle = w.cycle, traffic = w.traffic, people = w.people,
             cops = w.cops, nameplates = w.nameplates }
         out.garages = garages(source)   -- nil while cars can't be owned
+        out.doors = call("phantomdoorlock", "GetStatus") or { off = true }   -- not on the server
     end
     if can.ban then
         out.maxBan = most
@@ -182,7 +182,9 @@ net.on("onyx_admin:act", function(sender, name, given)
         return
     end
     local ok, text = Admin.run(sender, name, given)
-    net.emit(sender, "onyx_admin:result", { ok = ok, text = text })
+    if not (ok and Admin.actions[name].quiet) then
+        net.emit(sender, "onyx_admin:result", { ok = ok, text = text })
+    end
     if Admin.can(sender, "players") then
         net.emit(sender, "onyx_admin:data", data(sender))
     end
@@ -198,6 +200,16 @@ net.limit("onyx_admin:act", 30, 10000)
 net.limit("onyx_admin:hello", 5, 10000)
 
 -- For other scripts: call("onyx_admin", "IsOnDuty", source)
+--
+-- IsHidden is true for staff who are invisible or watching somebody. Onyx leaves
+-- them out of who is nearby.
+provide("IsHidden", function(source)
+    if type(source) ~= "number" or not player(source) then
+        return false
+    end
+    local state = Admin.states[source]
+    return state ~= nil and state.invisible == true or spectating(source) ~= nil
+end)
 provide("IsOnDuty", function(source)
     return Admin.level(source) > 0 and Admin.onDuty(source)
 end)

@@ -39,8 +39,21 @@ client_scripts = ["onyx.luau", "client.luau"]
 | `Onyx.GetPlayerById(id)` | `GetPlayerById` | The same, by Onyx id, if they are here |
 | `Onyx.GetPlayerByCharacter(id)` | `GetPlayerByCharacter` | Whoever plays that character now |
 | `Onyx.GetPlayers()` | `GetPlayers` | A list of everyone loaded |
+| `Onyx.GetNearby(at, metres)` | `GetNearby` | The players near a player or a place, the nearest first, each with `metres` |
+| `Onyx.IsNear(source, at, metres)` | `IsNear` | Is this player that near to another player or a place? |
+| `Onyx.Metres(a, b)`, also in the game | | How far apart two things are. `nil` in different zones |
 | `Onyx.IsReady()` | `IsReady` | true or false |
 | | `GetVersion` | Text such as `"0.1.0"` |
+
+`at` is a player's `source`, or a place `{ x, y, z, zone? }`. Height counts, and people in
+other zones are never near. `GetNearby` around a player leaves that player out, and it never
+has staff who made themselves invisible. Check it on the server before somebody uses a thing
+or hands something over: a game can say it stands anywhere.
+
+```lua
+for _, other in Onyx.GetNearby(source, 3) do print(other.name, other.metres) end
+if not Onyx.IsNear(source, { x = 100, y = 200, z = 30 }, 2) then return end
+```
 
 A player has:
 
@@ -128,7 +141,7 @@ scripts don't use the same one.
 
 ## Being allowed
 
-Whoever runs the server decides which scripts may change money, jobs, gangs and items. Until
+Whoever runs the server decides which scripts may change money, jobs, gangs, items, cars and doors. Until
 yours may, those functions give `nil, "not_allowed"` and change nothing. Reading
 is always open.
 
@@ -142,7 +155,7 @@ on("resource_started", function() Onyx.IsAllowed("money") end)
 
 | SDK, on the server | Call | Gives |
 |---|---|---|
-| `Onyx.IsAllowed(right)` | `IsAllowed, right` | true or false, for `"money"`, `"jobs"`, `"gangs"`, `"items"`, `"characters"` or `"cars"` |
+| `Onyx.IsAllowed(right)` | `IsAllowed, right` | true or false, for `"money"`, `"jobs"`, `"gangs"`, `"items"`, `"characters"`, `"cars"` or `"doors"` |
 
 FasterMP tells Onyx which script is calling. The log has that name, and a script
 can't give another one's.
@@ -401,6 +414,24 @@ should come out, facing the way they should face:
 | `"RenameGarage", id, name` | |
 | `"RemoveGarage", id` | Gives how many cars moved, and the garage they went to |
 
+## Doors
+
+Doors are kept by [Phantom Doorlock](https://github.com/BlackPhantomm/phantom-doorlock) 1.5.0 or
+later. Without it, all of these give `nil` and why. Staff make the doors in the game, with `/doorlock`.
+
+| SDK, on the server | Call to `phantomdoorlock` | Gives |
+|---|---|---|
+| `Onyx.GetDoors()` | `GetDoors` | A list of all doors |
+| `Onyx.GetDoor(id)` | `GetDoor` | `{ id, name, group, locked, held, x, y, z }` |
+| `Onyx.IsDoorLocked(id)` | `IsDoorLocked` | true or false |
+| `Onyx.CanOpenDoor(source, id)` | `CanOpenDoor` | Has this player access? Codes and lockpicks don't count |
+| `Onyx.SetDoorLocked(id, locked, source?)` | `SetDoorLocked` | true |
+| `Onyx.SetDoorGroupLocked(group, locked, source?)` | `SetGroupLocked` | How many doors changed |
+
+The last two need the right `doors`: `onyx allow my_shop doors`. `source` is who did it, for the
+log. They don't check whether that player has access: ask `CanOpenDoor` first if it matters.
+`held` is `"open"` or `"unlocked"` while staff keep a door that way, and then it can't be locked.
+
 ## Reasons
 
 | Reason | |
@@ -415,7 +446,7 @@ should come out, facing the way they should face:
 | `not_a_number` | `Add` on something else, or with something else |
 | `out_of_range` | `Add` would go past `min` or `max` |
 | `not_allowed` | The owner hasn't allowed your script to change this |
-| `no_such_right` | It is `"money"`, `"jobs"`, `"gangs"`, `"items"`, `"characters"` or `"cars"` |
+| `no_such_right` | It is `"money"`, `"jobs"`, `"gangs"`, `"items"`, `"characters"`, `"cars"` or `"doors"` |
 | `reserved` | Onyx's own: `money`, `job`, `gang` and `character` have their own functions |
 | `bad_amount` | Not a whole number above 0 |
 | `not_enough`, `too_much` | An account holds 0 to 1,000,000,000,000 |
@@ -446,6 +477,9 @@ should come out, facing the way they should face:
 | `bad_place`, `no_place` | Not numbers, or FasterMP has no place for the car yet, such as right after joining |
 | `in_repair`, `not_in_repair`, `somebody_inside` | |
 | `in_garage`, `impounded`, `not_impounded` | |
+| `no_such_door`, `no_such_group` | |
+| `held` | Staff keep that door open or unlocked. `/doorhold` ends it |
+| `empty_world`, `old_build` | Doors can't lock: `server.toml` needs `empty_world = true`, or FasterMP is too old |
 | `no_garage`, `no_such_garage`, `last_garage` | The last one stays while cars are in it |
 | `name_taken`, `too_near`, `too_far`, `spot_there` | For a garage: names are 1 to 32 letters. Garages are 30 m apart, spots 3 m, and a spot is at most 100 m from its garage |
 | `has_key`, `is_owner`, `no_key`, `too_many_keys` | At most 20 keys for a car |

@@ -24,6 +24,9 @@ SIXM_SERVER=../FasterMP/target/release/sixm-server node --test tests/*.test.mjs
 skipped. The larger tests of the two
 together are in its repo: `tests/onyx.test.mjs`.
 
+`tests/doors.test.mjs` needs Phantom Doorlock in the same way: `DOORLOCK=<its phantomdoorlock
+folder>`.
+
 Four of the files don't need the server:
 
 - `tests/page.test.mjs`, `tests/characters_page.test.mjs` and `tests/cars_page.test.mjs`

@@ -98,6 +98,10 @@ function tasks.teleport(d)
     teleport.to(d.x, d.y, d.z)
     return true
 end
+function tasks.close()
+    close()
+    return true
+end
 function tasks.noclip(d)
     if d.on then
         close()

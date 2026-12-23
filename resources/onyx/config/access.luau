@@ -1,4 +1,4 @@
--- Which scripts may change money, jobs, gangs, items and owned cars, and pick, make and delete
+-- Which scripts may change money, jobs, gangs, items, owned cars and doors, and pick, make and delete
 -- characters for players. Reading is open to every script.
 --
 -- A script that tries without being allowed is refused, and Onyx tells you what
@@ -27,5 +27,7 @@ Config.access = {
         -- The owned cars themselves: the impound lot takes money. It asks Onyx which other
         -- scripts may give and take cars.
         onyx_cars = { cars = true, money = true },
+        -- The door script. It asks Onyx which other scripts may lock and unlock doors.
+        phantomdoorlock = { doors = true },
     },
 }

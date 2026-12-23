@@ -1,5 +1,5 @@
 description = "Onyx cars: every car list in one place, and the cars players own. Created by BlckPhantom"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = ["onyx"]
 # A new section is a new file in sections/ and a line here.
 server_scripts = [

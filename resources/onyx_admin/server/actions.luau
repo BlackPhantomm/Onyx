@@ -824,6 +824,23 @@ actions.impound_put = {
     end,
 }
 
+-- Phantom Doorlock's own editor. This menu closes first, so both don't want the mouse.
+actions.doors_open = {
+    what = "world",
+    quiet = true,    -- the editor itself is the answer
+    run = function(ctx)
+        if not call("phantomdoorlock", "GetStatus") then
+            return false, "Phantom Doorlock isn't running."
+        end
+        ask(ctx.source, "close", {})
+        local ok, why = call("phantomdoorlock", "OpenEditor", ctx.source)
+        if not ok then
+            return false, why == "not_allowed" and "Phantom Doorlock doesn't let you change doors." or "The door editor couldn't open."
+        end
+        return true, "opened the door editor"
+    end,
+}
+
 actions.announce = {
     what = "announce",
     run = function(ctx)

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sleep, withServer } from './harness.mjs';
@@ -160,6 +160,35 @@ test('cars somebody owns: given, brought, repaired, taken away, never deleted', 
   await sleep(3500);
   const logs = (await s.sql("SELECT text FROM logs WHERE category = 'admin'")).map(l => l.text);
   assert.ok(logs.some(l => l.startsWith('Ann (Founder): car_take Bob Midnight Stanier PHANTOM (Glitched it)') || /car_take Bob.*PHANTOM.*Glitched it/.test(l)), logs.join('\n'));
+}));
+
+// A stand-in for Phantom Doorlock: its own tests have the real one with Onyx.
+const withDoorlock = to => {
+  change(to);
+  mkdirSync(join(to, 'phantomdoorlock'));
+  writeFileSync(join(to, 'phantomdoorlock/resource.toml'), 'server_scripts = ["server.luau"]\n');
+  writeFileSync(join(to, 'phantomdoorlock/server.luau'), `
+provide("GetStatus", function() return { doors = 1, locked = 1, unlocked = 0, used = 2, max = 256 } end)
+provide("OpenEditor", function(source)
+    print("EDITOR " .. source)
+    if source == 2 then
+        return nil, "not_allowed"
+    end
+    return true
+end)
+`);
+};
+test('the door editor opens from the World page, for who may', () => withServer({ change: withDoorlock }, async s => {
+  for (const n of ['Ann', 'Bob', 'Cid']) await s.join(n);
+  await s.run('rank 1 admin'); await s.run('rank 2 admin'); await s.run('rank 3 mod'); await sleep(300);
+  assert.match((await as(s, 1, 'doors_open'))[1], /off duty/);
+  for (const n of [1, 2, 3]) await as(s, n, 'duty');
+  assert.match((await as(s, 3, 'doors_open'))[1], /need to be Admin/);
+  assert.equal((await as(s, 1, 'doors_open'))[0], true);
+  await s.line(/EDITOR 1/);
+  assert.deepEqual(await as(s, 2, 'doors_open'), [false, "Phantom Doorlock doesn't let you change doors."]);
+  await s.run('stop phantomdoorlock'); await sleep(200);
+  assert.deepEqual(await as(s, 1, 'doors_open'), [false, "Phantom Doorlock isn't running."]);
 }));
 
 test('garages and the impound lot: made, named, moved and removed', () => withServer({ change: withGarages }, async s => {

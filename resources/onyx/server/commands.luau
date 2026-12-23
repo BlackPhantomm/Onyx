@@ -158,14 +158,14 @@ local function decide(allowed)
     return function(source, args)
         local script, right = args[2], args[3]
         if not script or not right then
-            return reply(source, `Use: /onyx {args[1]} <script> money|jobs|gangs|items|characters`)
+            return reply(source, `Use: /onyx {args[1]} <script> money|jobs|gangs|items|characters|cars|doors`)
         end
         local ok, why = Access.set(script, right, allowed)
         if not ok then
             return reply(source, why == "in_config" and "That one is set in config/access.luau. Change it there."
-                or why == "no_such_right" and "It is money, jobs, gangs, items, characters or cars." or `Not done: {why}`)
+                or why == "no_such_right" and "It is money, jobs, gangs, items, characters, cars or doors." or `Not done: {why}`)
         end
-        local text = `{script} {allowed and "may now" or "may no longer"} {right == "characters" and "pick" or "change"} {right}`
+        local text = `{script} {allowed and "may now" or "may no longer"} {right == "characters" and "pick" or right == "doors" and "lock and unlock" or "change"} {right}`
         Log.add("access", `{text}, says {who(source)}`, { source = source, script = "onyx" })
         reply(source, `{text}.`)
     end

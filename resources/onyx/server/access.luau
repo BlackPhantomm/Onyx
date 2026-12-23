@@ -1,8 +1,9 @@
 -- Which script may change what. FasterMP says which script is calling, so a
 -- script can't give another one's name.
-Access = { rights = { "money", "jobs", "gangs", "items", "characters", "cars" } }
+Access = { rights = { "money", "jobs", "gangs", "items", "characters", "cars", "doors" } }
 local WHAT = { money = "change money", jobs = "change jobs", gangs = "change gangs", items = "give and take items",
-    characters = "pick and make characters for players", cars = "give and take owned cars and keys" }
+    characters = "pick and make characters for players", cars = "give and take owned cars and keys",
+    doors = "lock and unlock doors" }
 
 local KEY = "access"   -- among the globals: { [script] = { money = true } }
 local told = {}
@@ -23,7 +24,7 @@ function Access.check()
         end
         for right, allowed in rights do
             if not known(right) or type(allowed) ~= "boolean" then
-                error(`config/access.luau: {script} has "{right}", but only money, jobs, gangs, items, characters and cars exist, with true or false`)
+                error(`config/access.luau: {script} has "{right}", but only money, jobs, gangs, items, characters, cars and doors exist, with true or false`)
             end
         end
     end
@@ -69,7 +70,7 @@ function Access.set(script, right, allowed)
     return true
 end
 
--- Every script somebody decided about, or that asked: { name, money, jobs, gangs, items, characters, cars }.
+-- Every script somebody decided about, or that asked: { name, money, jobs, gangs, items, characters, cars, doors }.
 function Access.list()
     local names = {}
     for script in Config.access.scripts do

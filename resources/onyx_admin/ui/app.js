@@ -356,6 +356,21 @@
     ].filter(Boolean);
   }
 
+  /* ------------------------------------------ doors, kept by Phantom Doorlock */
+  function doors(why) {
+    const d = data.doors, stat = (cls, title, value) => el('div', 'stat ' + cls, el('small', '', title), el('b', '', String(value)));
+    const [tone, title, about, edit] = d.off ? ['amber', "Phantom Doorlock isn't running", "Add it to your server's resources, or start it, to lock doors."]
+      : d.problem === 'old_build' ? ['amber', "Doors can't lock yet", 'This server is too old for it. Update FasterMP, then start it again.']
+        : d.problem ? ['amber', "Doors can't lock yet", 'Set empty_world = true in server.toml, then restart the server.']
+          : !d.doors ? ['', 'No doors yet', 'Open the editor, stand at a door and press Scan & add.', true]
+            : d.used >= d.max ? ['rose', 'No room for more doors', `All ${d.max} are in use. That's FasterMP's limit. Remove one to add another.`, true]
+              : ['', 'Phantom Doorlock is running', 'Add doors, choose who gets in, lock a whole group', true];
+    const open = edit && guard(button('btn main teal', () => act('doors_open'), 'Open the door editor'), why);
+    return el('div', 'doors', sec('Doors',
+      edit && d.doors > 0 && el('div', 'row stats', stat('teal', 'Doors', d.doors), stat('rose', 'Locked now', d.locked), stat('teal', 'Unlocked now', d.unlocked), stat('amber', 'Used of ' + d.max, d.used)),
+      el('div', 'line own ' + tone, icon('i-door'), el('p', '', el('b', '', title), el('em', '', about)), open)));
+  }
+
   /* ------------------------------------------ garages and the impound lot */
   const some = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const far = (m) => (m == null ? 'in another zone' : (m < 1000 ? m + ' m' : (m / 1000).toFixed(1) + ' km') + ' from you');
@@ -402,6 +417,7 @@
           el('div', 'btns', ...[['Morning', '08:00'], ['Noon', '12:00'], ['Evening', '19:30'], ['Night', '23:00']].map(([l, v]) => guard(button('btn', () => set('time', v), l), why))))),
         sec('Streets', el('div', 'box', el('div', 'cols two', ...[['Traffic', 'traffic'], ['People', 'people']].map(([l, k]) => slider(l, 100, Math.round((w[k] == null ? 1 : w[k]) * 100), (v) => v + '%', (v) => set(k, v / 100)))),
           row(2, flip('Police of the game', 'cops'), flip('Names over heads', 'nameplates')))))],
+      data.doors && ['doors', [data.doors, why], () => doors(why)],
       data.garages && ['garages', [data.garages, why], () => garages(why)],
     ].filter(Boolean);
   }
