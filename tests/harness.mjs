@@ -2,7 +2,7 @@
 // FasterMP's own test bots join. Only the game is missing.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { appendFileSync, cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,9 +32,6 @@ export class Server {
     // The scripts of the tests may do everything, unless a test says otherwise.
     appendFileSync(join(to, 'onyx/config/access.luau'),
       '\nConfig.access.scripts = { onyx_test = { money = true, jobs = true }, onyx_fivem = { money = true }, onyx_admin = { money = true, jobs = true } }\n');
-    // The admin menu is off until its page is made.
-    const admin = join(to, 'onyx_admin/resource.toml');
-    writeFileSync(admin, readFileSync(admin, 'utf8').replace('autostart = false', ''));
     change?.(to);
   }
   async start() {

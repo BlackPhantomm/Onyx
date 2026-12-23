@@ -14,8 +14,8 @@ bots. It hasn't been tested in the game yet, and there is no release date.
 
 | Resource | |
 |---|---|
-| `resources/onyx_admin` | The admin menu. Not finished: the commands work, the page is still to be made, so it is off |
 | `resources/onyx` | The core: players, money, jobs, staff ranks, shared data and the log |
+| `resources/onyx_admin` | The admin menu |
 | `resources/onyx_cars` | Car lists in sections: police, EMS, trucking, custom |
 | `resources/onyx_example` | A small script to copy. It doesn't start by itself |
 
@@ -24,7 +24,8 @@ Items, doors and the settings panel aren't built yet.
 ## Try it
 
 1. Copy the folders in `resources/` into your server's `resources/`.
-2. In the server console: `refresh`, then `start onyx` and `start onyx_cars`.
+2. In the server console: `refresh`, then `start onyx`, `start onyx_cars` and
+   `start onyx_admin`.
 3. Settings are in `onyx/config/`, the jobs in `onyx/jobs/`, one file for each
    section. After a change: `restart onyx`.
 
@@ -42,6 +43,22 @@ it, but can't change them yet.
 
 Writing a script? Everything is in [docs/api.md](docs/api.md). How it is tested
 is in [docs/testing.md](docs/testing.md).
+
+## The admin menu
+
+![The admin menu](docs/onyx-admin.jpg)
+
+F10 or `/admin` opens it, for staff only. It has the players, spawning cars, the
+weather and the time, bans, restarting scripts and the log.
+
+- **Who is staff** is set in the server console, with FasterMP's permissions. To
+  make everybody in `group.moderator` a moderator:
+  `add_ace group.moderator onyx.rank.mod allow`. The ranks are in
+  `onyx/config/staff.luau`.
+- **Going on duty** comes first: the switch at the top of the menu, or `/aduty`.
+- **What each rank may do**, the key, the ban lengths and the colours are in
+  `onyx_admin/config.luau`. Nobody can do anything to their own rank or above.
+- Everything also works as a command. They all start with `a`, such as `/akick`.
 
 ## The idea
 

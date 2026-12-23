@@ -77,7 +77,7 @@ local function data(source)
     }
     if can.world then
         local w = world.get()
-        out.world = { hour = w.hour, minute = w.minute, weather = w.weather, traffic = w.traffic, people = w.people,
+        out.world = { hour = w.hour, minute = w.minute, weather = w.weather, cycle = w.cycle, traffic = w.traffic, people = w.people,
             cops = w.cops, nameplates = w.nameplates }
     end
     if can.ban then
@@ -107,7 +107,7 @@ local function lists()
         table.insert(cars, { label = section.label, cars = list })
     end
     return { cars = cars, jobs = Onyx.GetJobs(), weathers = Admin.weathers, reason = Config.reason,
-        colours = Config.colours, key = Config.key }
+        quick = Config.quick_reasons, colours = Config.colours, key = Config.key }
 end
 
 function Admin.open(source)

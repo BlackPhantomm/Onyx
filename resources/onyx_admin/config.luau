@@ -51,6 +51,9 @@ Config = {
         disarm = true, godmode = true, money = true, job = true, restart = true,
     },
 
+    -- Reasons that staff can pick with one click. They can always type their own.
+    quick_reasons = { "Cheating", "Killing for no reason", "Ramming with a car", "Rude in chat", "Breaking the rules" },
+
     -- Scripts the menu will never restart.
     protected = { "onyx", "onyx_admin", "chat", "voice", "moderation", "weapons" },
 

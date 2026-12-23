@@ -1,7 +1,5 @@
 description = "Onyx admin menu. Created by BlckPhantom"
-version = "0.1.0"
-# Off until its page is made. The commands work already: start onyx_admin
-autostart = false
+version = "0.2.0"
 dependencies = ["onyx"]
 server_scripts = ["onyx.luau", "config.luau", "server/core.luau", "server/bans.luau", "server/actions.luau", "server/menu.luau", "server/commands.luau"]
 client_scripts = ["client.luau"]

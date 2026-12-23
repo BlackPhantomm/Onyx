@@ -167,4 +167,10 @@ end)
 on("resource_started", function()
     net.emit("onyx_admin:hello")
 end)
+-- The page was loaded again and shows nothing: give the mouse back.
+on("nui_ready", function(again)
+    if again then
+        close()
+    end
+end)
 on("resource_stopping", close)

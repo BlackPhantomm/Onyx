@@ -18,3 +18,11 @@ SIXM_SERVER=../FasterMP/target/release/sixm-server node --test tests/*.test.mjs
 ```
 
 `VERBOSE=1` shows what the server writes.
+
+Two of the files don't need the server:
+
+- `tests/page.test.mjs` clicks through the menu in a real browser. It needs
+  Playwright. `SHOTS=<folder>` also saves pictures of every page.
+- `tests/client.test.mjs` runs the scripts of the game's side with a stand-in for
+  the game. It needs the [luau](https://github.com/luau-lang/luau/releases)
+  program: `LUAU=<path to luau>`. Without it, that test is skipped.
