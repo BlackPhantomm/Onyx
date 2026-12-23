@@ -97,6 +97,46 @@ if SERVER then
         return ask("SetGang", self.source, name, grade)
     end
 
+    -- Items need Phantom Inventory on the server. Without it: nil, "no_inventory".
+
+    -- { { slot, inBag, name, count, metadata }, ... }
+    function Player:GetItems()
+        return ask("GetItems", self.source)
+    end
+
+    function Player:CountItem(name)
+        return ask("CountItem", self.source, name)
+    end
+
+    function Player:HasItem(name, count)
+        return ask("HasItem", self.source, name, count) == true
+    end
+
+    -- Is there room for it, and can they bear the weight.
+    function Player:CanCarry(name, count)
+        return ask("CanCarry", self.source, name, count) == true
+    end
+
+    -- These two do all of it or nothing. metadata is about this one thing, such as
+    -- { label = "Bent pick", durability = 20 }.
+    function Player:AddItem(name, count, reason, metadata)
+        return ask("AddItem", self.source, name, count, reason, metadata)
+    end
+
+    function Player:RemoveItem(name, count, reason, metadata)
+        return ask("RemoveItem", self.source, name, count, reason, metadata)
+    end
+
+    -- Items for money in one step: both or neither. price is for all of them.
+    -- These give what is in the account now.
+    function Player:BuyItem(name, count, account, price, reason, metadata)
+        return ask("BuyItem", self.source, name, count, account, price, reason, metadata)
+    end
+
+    function Player:SellItem(name, count, account, price, reason, metadata)
+        return ask("SellItem", self.source, name, count, account, price, reason, metadata)
+    end
+
     function Player:IsStaff(rank)
         return ask("IsStaff", self.source, rank) == true
     end
@@ -172,7 +212,22 @@ if SERVER then
         return list
     end
 
-    -- May this script change "money", "jobs" or "gangs", or pick "characters"? Ask when
+    -- { name, label, weight, stack, rarity, ... }
+    function Onyx.GetItem(name)
+        return ask("GetItem", name)
+    end
+
+    -- Every item: { [name] = label }.
+    function Onyx.GetItemList()
+        return ask("GetItemList") or {}
+    end
+
+    -- fn(source), when what they carry changed.
+    function Onyx.OnItemsChanged(fn)
+        on("phantominventory:changed", fn)
+    end
+
+    -- May this script change "money", "jobs", "gangs" or "items", or pick "characters"? Ask when
     -- your script starts: if not, whoever runs the server is told how to allow it.
     function Onyx.IsAllowed(right)
         return ask("IsAllowed", right) == true

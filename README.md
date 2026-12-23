@@ -19,7 +19,9 @@ bots. It hasn't been tested in the game yet, and there is no release date.
 | `resources/onyx_cars` | Car lists in sections: police, EMS, trucking, custom |
 | `resources/onyx_example` | A small script to copy. It doesn't start by itself |
 
-Items, doors and the settings panel aren't built yet.
+Items come from [Phantom Inventory](https://github.com/BlackPhantomm/Phantom-Inventory)
+0.12.0 or later, in its own repo. Onyx runs without it too. Doors and the settings
+panel aren't built yet.
 
 ## Try it
 
@@ -31,7 +33,7 @@ Items, doors and the settings panel aren't built yet.
    After a change: `restart onyx`.
 
 Onyx saves in FasterMP's built-in database, so there is nothing else to install.
-**Your scripts ask first.** A new script can't change money, jobs or gangs until you
+**Your scripts ask first.** A new script can't change money, jobs, gangs or items until you
 allow it. The first time one tries, the console says what to type, such as
 `onyx allow my_shop money`. `onyx scripts` lists them. To let every script in, see
 `onyx/config/access.luau`.
@@ -63,6 +65,21 @@ the player.
   doesn't pay.
 
 With XEL on the server, XEL has the characters and this screen stays away.
+
+## Items
+
+Copy the `phantominventory` folder into `resources/` and start it. Nothing to set up:
+
+- Each character has their own pockets, bag and stashes.
+- Cash is Onyx's money. It shows in the inventory, and you can hand it to somebody
+  next to you, but you can't drop it or put it away.
+- Admins and up can use `/giveitem`, `/takeitem`, `/clearinv` and `/stash`.
+- Scripts give, take, buy and sell items with Onyx once you allow it:
+  `onyx allow my_shop items`. Scripts that call Phantom Inventory itself don't have to
+  ask, except for cash.
+
+If you had Phantom Inventory before Onyx, what players had goes to the first character
+they play.
 
 ## The admin menu
 

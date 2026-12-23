@@ -128,7 +128,7 @@ scripts don't use the same one.
 
 ## Being allowed
 
-Whoever runs the server decides which scripts may change money, jobs and gangs. Until
+Whoever runs the server decides which scripts may change money, jobs, gangs and items. Until
 yours may, those functions give `nil, "not_allowed"` and change nothing. Reading
 is always open.
 
@@ -142,7 +142,7 @@ on("resource_started", function() Onyx.IsAllowed("money") end)
 
 | SDK, on the server | Call | Gives |
 |---|---|---|
-| `Onyx.IsAllowed(right)` | `IsAllowed, right` | true or false, for `"money"`, `"jobs"`, `"gangs"` or `"characters"` |
+| `Onyx.IsAllowed(right)` | `IsAllowed, right` | true or false, for `"money"`, `"jobs"`, `"gangs"`, `"items"` or `"characters"` |
 
 FasterMP tells Onyx which script is calling. The log has that name, and a script
 can't give another one's.
@@ -227,6 +227,46 @@ knows it, unless the owner changed that in `config/gangs.luau`.
 With XEL on the server there are no gangs for now: `GetGang` and `SetGang` give
 `nil, "xel_keeps_it"`.
 
+## Items
+
+[Phantom Inventory](https://github.com/BlackPhantomm/Phantom-Inventory) 0.12.0 or
+later keeps them, and each character has their own. Without it on the server these
+give `nil, "no_inventory"`, so a script can go on without items. Changing them needs
+the right `"items"`, and is logged, so give a reason.
+
+| SDK, on the server | Call | Gives |
+|---|---|---|
+| `player:GetItems()` | `GetItems, source` | A list of `{ slot, inBag, name, count, metadata }` |
+| `player:CountItem(name)` | `CountItem, source, name` | How many, in the pockets and the worn bag |
+| `player:HasItem(name, count?)` | `HasItem, source, ...` | true or false |
+| `player:CanCarry(name, count?)` | `CanCarry, source, ...` | true if there is room for it |
+| `player:AddItem(name, count?, reason?, metadata?)` | `AddItem, source, ...` | true. All of it or nothing |
+| `player:RemoveItem(name, count?, reason?, metadata?)` | `RemoveItem, source, ...` | true. All of it or nothing |
+| `player:BuyItem(name, count, account, price, reason?, metadata?)` | `BuyItem, source, ...` | What is left in the account |
+| `player:SellItem(name, count, account, price, reason?, metadata?)` | `SellItem, source, ...` | What is in the account now |
+| `Onyx.GetItem(name)` | `GetItem, name` | `{ name, label, weight, stack, rarity, ... }` |
+| `Onyx.GetItemList()` | `GetItemList` | Every item: `{ [name] = label }` |
+| `Onyx.OnItemsChanged(fn)` | event `phantominventory:changed` | `fn(source)` |
+
+`BuyItem` and `SellItem` do both halves or neither, and need the right `"money"` too.
+`price` is for all of them together:
+
+```lua
+local left, why = player:BuyItem("water", 2, "cash", 30, "Drinks")
+if not left then
+    player:Notify(why == "not_enough" and "You can't pay for that." or "You can't carry that.")
+end
+```
+
+Cash is money and no item: `AddItem("cash", 5)` gives `nil, "use_money"`.
+
+Items, bags, stashes and uses of your own, and opening a stash, are Phantom
+Inventory's own functions: its README has them.
+
+With XEL on the server these work on XEL's items. Buying and selling give
+`nil, "xel_keeps_it"`, as other money does. If the server crashes, one half of a
+trade from the last seconds can be missing. A normal stop saves both.
+
 ## Staff
 
 | SDK, on the server | Call |
@@ -307,11 +347,16 @@ player events themselves have the player's `source` in front.
 | `not_a_number` | `Add` on something else, or with something else |
 | `out_of_range` | `Add` would go past `min` or `max` |
 | `not_allowed` | The owner hasn't allowed your script to change this |
-| `no_such_right` | It is `"money"`, `"jobs"`, `"gangs"` or `"characters"` |
+| `no_such_right` | It is `"money"`, `"jobs"`, `"gangs"`, `"items"` or `"characters"` |
 | `reserved` | Onyx's own: `money`, `job`, `gang` and `character` have their own functions |
 | `bad_amount` | Not a whole number above 0 |
 | `not_enough`, `too_much` | An account holds 0 to 1,000,000,000,000 |
 | `no_such_account`, `same_account`, `same_player` | |
+| `no_inventory` | Phantom Inventory isn't on the server |
+| `no_such_item`, `bad_item`, `bad_count` | A count is a whole number above 0 |
+| `missing` | They don't have that many |
+| `no_room`, `too_heavy` | |
+| `use_money` | Cash is no item: `AddMoney` and the others |
 | `no_such_job`, `no_such_gang`, `no_such_grade` | |
 | `no_duty` | That job has no duty |
 | `no_characters`, `no_character` | A guest, or characters are off, or XEL has them |

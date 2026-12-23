@@ -1,4 +1,4 @@
--- Which scripts may change money, jobs and gangs, and pick, make and delete characters for
+-- Which scripts may change money, jobs, gangs and items, and pick, make and delete characters for
 -- players. Reading is open to every script.
 --
 -- A script that tries without being allowed is refused, and Onyx tells you what
@@ -14,10 +14,12 @@ Config.access = {
     new_scripts = "ask",
 
     -- You can also write them down here. What is here can't be changed by command.
-    -- my_shop = { money = true, jobs = false, gangs = false },
+    -- my_shop = { money = true, jobs = false, gangs = false, items = true },
     scripts = {
         -- The admin menu: staff who may, change money, jobs and gangs with it.
         onyx_admin = { money = true, jobs = true, gangs = true },
+        -- The inventory: it hands cash from one player to another.
+        phantominventory = { money = true },
         -- The screen where players pick their character.
         onyx_characters = { characters = true },
     },

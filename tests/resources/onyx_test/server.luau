@@ -588,6 +588,45 @@ register_command("c", function(source, args)
     end
 end)
 
+-- Items through the SDK, with Phantom Inventory on the server.
+function steps.items(name)
+    local p = byName(name)
+    same(Onyx.IsAllowed("items"), true, "allowed")
+    same(p:HasItem("lockpick"), false, "none yet")
+    same(p:AddItem("lockpick", 2, "found", { durability = 20 }), true, "added")
+    same(p:CountItem("lockpick"), 2, "count")
+    same(p:RemoveItem("lockpick", 1), true, "removed")
+    same(p:HasItem("lockpick"), true, "one left")
+    same(p:CanCarry("scrap", 1000), false, "too heavy")
+    same(p:BuyItem("lockpick", 3, "bank", 300, "Tools"), 2200, "bought")
+    same(p:SellItem("lockpick", 4, "cash", 40), 540, "sold")
+    refuses("missing", p:SellItem("lockpick", 1, "cash", 40))
+    refuses("not_enough", p:BuyItem("water", 1, "cash", 541))
+    refuses("use_money", p:AddItem("cash", 5))
+    same(Onyx.GetItem("water").label, "Water", "item")
+    same(Onyx.GetItemList().water, "Water", "list")
+    same(#p:GetItems() > 0, true, "items")
+    same(p:GetMoney(), { bank = 2200, cash = 540 }, "money")
+end
+
+function steps.xelitems(name)
+    refuses("xel_keeps_it", byName(name):BuyItem("water", 1, "cash", 5))
+end
+
+-- And without it.
+function steps.noitems(name)
+    local p = byName(name)
+    refuses("no_inventory", p:AddItem("water", 1))
+    refuses("no_inventory", p:RemoveItem("water", 1))
+    refuses("no_inventory", p:BuyItem("water", 1, "cash", 5))
+    refuses("no_inventory", p:SellItem("water", 1, "cash", 5))
+    refuses("no_inventory", p:GetItems())
+    refuses("no_inventory", Onyx.GetItem("water"))
+    same(p:HasItem("water"), false, "has")
+    same(p:CanCarry("water"), false, "can")
+    same(p:GetMoney("cash"), 500, "nothing paid")
+end
+
 register_command("t", function(source, args)
     if source ~= 0 then
         return

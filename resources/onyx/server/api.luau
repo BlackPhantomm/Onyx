@@ -44,16 +44,28 @@ end
 
 local Api = {}
 
--- Right is "money", "jobs", "gangs" or "characters". When the answer is no, whoever runs the server is
+-- Right is "money", "jobs", "gangs", "items" or "characters". When the answer is no, whoever runs the server is
 -- told how to allow it, so ask when your script starts.
-function Api.IsAllowed(right)
+--
+-- A script that has the right itself can ask it about another one, by name. The
+-- inventory does that before it takes or gives cash for a script.
+function Api.IsAllowed(right, script)
     if not Core.ready then
         return nil, "loading"
     end
     if not table.find(Access.rights, right) then
         return nil, "no_such_right"
     end
-    return Access.allows(invoking(), right)
+    local asking = invoking()
+    if script ~= nil and script ~= asking then
+        if type(script) ~= "string" or script == "" or #script > 64 then
+            return nil, "bad_script"
+        elseif not Access.get(asking, right) then
+            return nil, "not_allowed"
+        end
+        asking = script
+    end
+    return Access.allows(asking, right)
 end
 
 function Api.IsReady()
@@ -148,6 +160,19 @@ Api.HasGang = withPlayer(Gangs.has)
 Api.SetGang = guarded("gangs", 2, Gangs.set)
 Api.GetGangs = Gangs.list
 Api.GetPlayersByGang = Gangs.players
+
+-- ------------------------------------------------------------------ items
+-- Kept by Phantom Inventory. Without it these give nil, "no_inventory".
+Api.GetItems = withPlayer(Items.list)
+Api.CountItem = withPlayer(Items.count)
+Api.HasItem = withPlayer(Items.has)
+Api.CanCarry = withPlayer(Items.canCarry)
+Api.AddItem = guarded("items", 4, Items.add)
+Api.RemoveItem = guarded("items", 4, Items.remove)
+Api.BuyItem = guarded("items", 6, Items.buy)
+Api.SellItem = guarded("items", 6, Items.sell)
+Api.GetItem = Items.get
+Api.GetItemList = Items.all
 
 -- ------------------------------------------------------------- characters
 -- For a script that shows the choice. onyx_characters is one.

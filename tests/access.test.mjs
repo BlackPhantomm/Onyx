@@ -27,7 +27,7 @@ test('a script can change nothing until it is allowed, and is asked about once',
 
   await s.run('onyx allow onyx_evil money', /onyx_evil may now change money/);
   assert.equal(await does(s, 'add'), '505 nil');
-  await s.run('onyx scripts', /onyx_evil: money yes, jobs no, gangs no, characters no/);
+  await s.run('onyx scripts', /onyx_evil: money yes, jobs no, gangs no, items no, characters no/);
   const from = s.lines.length;
   await s.run('restart onyx');
   await s.line(/LOADED Ann/, from);
@@ -38,7 +38,7 @@ test('a script can change nothing until it is allowed, and is asked about once',
   await s.run('onyx allow onyx_evil gangs', /onyx_evil may now change gangs/);
   assert.equal(await does(s, 'gang'), 'true nil');
   await s.run('onyx deny onyx_test money', /set in config\/access.luau/);
-  await s.run('onyx allow onyx_evil cars', /money, jobs, gangs or characters/);
+  await s.run('onyx allow onyx_evil cars', /money, jobs, gangs, items or characters/);
 }));
 
 test('new_scripts = "allow" lets all in, but not who was denied', () => withServer(withEvil('Config.access.new_scripts = "allow"'), async s => {
