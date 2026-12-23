@@ -169,8 +169,16 @@ test('the notices, with the page closed too', () => withPage({}, async (p) => {
   await p.waitForTimeout(250); await p.shot('notice');
   assert.equal(await p.text('#toasts'), 'Mule locked.');
   await p.tell({ type: 'say', tone: 'bad', text: '<img src=x>' });
-  assert.equal(await p.text('#toasts'), '<img src=x>', 'one at a time, and only as text');
+  assert.deepEqual(await p.locator('.toast').allTextContents(), ['Mule locked.', '<img src=x>'], 'under each other, and only as text');
   assert.equal(await p.locator('.toast.rose').count(), 1);
+  // What happened while they were away comes all at once.
+  for (const n of [1, 2, 3, 4]) await p.tell({ type: 'say', tone: 'warn', text: `Your car ${n} was towed while you were away.` });
+  await p.tell({ type: 'prompt', key: 'E', text: 'Put the Mule away' });
+  await p.waitForTimeout(250); await p.shot('notices');
+  assert.deepEqual((await p.locator('.toast').allTextContents()).map((t) => t.match(/car (\d)/)?.[1]), ['1', '2', '3', '4'], 'four at most, the oldest goes');
+  const boxes = await p.locator('.toast').evaluateAll((l) => l.map((t) => t.getBoundingClientRect()).map((b) => [b.top, b.bottom]));
+  boxes.slice(1).forEach(([top], i) => assert.ok(top >= boxes[i][1], 'none covers another'));
+  assert.ok((await p.locator('#prompt b').boundingBox()).y >= boxes[3][1], 'nor the key to press');
 }));
 
 test('many cars, long names, small windows', () => withPage({ width: 1024, height: 576,
@@ -265,6 +273,8 @@ test('My cars: the tow truck, garages and the lot', () => withPage({}, async (p)
   assert.equal(await button(p, 'Show the impound lot').isEnabled(), true);
   await p.locator('.row', { hasText: 'Sabre' }).click(); await p.shot('given_garage');
   assert.match(await p.text('#car'), /In Harbor Garage/i);
+  await show(p, [broken(PHANTOM)], at('cars'));
+  assert.match(await p.text('#car'), /comes back whole, in its garage\./);
 }));
 
 test('the key to press', () => withPage({}, async (p) => {

@@ -520,7 +520,7 @@ actions.car_fix = {
         if not ok then
             return false, carSays(wrong)
         end
-        return true, `The {car.label} is ready again, where it was parked.`
+        return true, `The {car.label} is ready again.`
     end,
 }
 

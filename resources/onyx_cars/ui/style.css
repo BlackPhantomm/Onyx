@@ -123,7 +123,8 @@ button.row:hover { background: color-mix(in srgb, var(--a) 14%, #050e10); }
 #prompt b { min-width: 40px; height: 40px; padding: 0 10px; margin-bottom: -5px; display: grid; place-items: center; font: 800 20px var(--mono); color: var(--ink); background: var(--teal); text-shadow: none; }
 
 /* ------------------------------------------------------- the notices */
-#toasts { pointer-events: none; }
-.toast { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); width: max-content; max-width: 1100px; padding: 16px 28px 16px 32px; font-size: 22px; font-weight: 650; background: linear-gradient(110deg, rgba(6, 20, 22, .98), rgba(6, 11, 14, .97)); box-shadow: inset 4px 0 0 var(--a), inset 0 0 0 1px color-mix(in srgb, var(--a) 40%, transparent); animation: come .18s ease-out; }
-@keyframes come { from { opacity: 0; transform: translate(-50%, 12px); } }
+#toasts { pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; padding-bottom: 70px; }
+body:has(#prompt:not([hidden])) #toasts { padding-bottom: 210px; }
+.toast { width: max-content; max-width: 1100px; padding: 16px 28px 16px 32px; font-size: 22px; font-weight: 650; background: linear-gradient(110deg, rgba(6, 20, 22, .98), rgba(6, 11, 14, .97)); box-shadow: inset 4px 0 0 var(--a), inset 0 0 0 1px color-mix(in srgb, var(--a) 40%, transparent); animation: come .18s ease-out; }
+@keyframes come { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

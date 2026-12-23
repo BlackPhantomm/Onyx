@@ -137,7 +137,7 @@ test('cars somebody owns: given, brought, repaired, taken away, never deleted', 
   const [inShop] = await theirs(s, 2);
   assert.equal(inShop.state, 'tow'); assert.ok(inShop.ready_in > 580 && inShop.ready_in <= 600, `ten minutes: ${inShop.ready_in}`);
   assert.equal((await as(s, 1, 'car_bring', { target: 2, id: car.id }))[0], false);
-  assert.deepEqual(await as(s, 1, 'car_fix', { target: 2, id: car.id }), [true, 'The Midnight Stanier is ready again, where it was parked.']);
+  assert.deepEqual(await as(s, 1, 'car_fix', { target: 2, id: car.id }), [true, 'The Midnight Stanier is ready again.']);
   assert.equal((await theirs(s, 2))[0].state, 'out');
 
   // Remove, on a car somebody owns.

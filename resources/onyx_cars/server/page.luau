@@ -204,8 +204,10 @@ function acts.park(source)
 end
 
 -- Both close the page: the car stands outside.
-local function outside(source, ok, why, text)
-    if not ok then
+local function outside(source, car, ok, why, text)
+    if not ok and why == "not_inside" and car.state == "out" and not Page.open[source] then
+        return   -- the second click of a double click: it just came out
+    elseif not ok then
         Say(source, "bad", Page.words(why))
         return Page.refresh(source)
     end
@@ -218,7 +220,7 @@ function acts.out(source, data)
     local car = theirs(source, data.id)
     if car then
         local ok, why = Garages.out(source, car)
-        outside(source, ok, why, `Your {car.label} is outside.`)
+        outside(source, car, ok, why, `Your {car.label} is outside.`)
     end
 end
 
@@ -226,7 +228,7 @@ function acts.pay(source, data)
     local car = theirs(source, data.id, true)
     if car then
         local ok, why = Garages.pay(source, car, data.account)
-        outside(source, ok, why, `You paid ${Config.impound_price}. Your {car.label} is outside.`)
+        outside(source, car, ok, why, `You paid ${Config.impound_price}. Your {car.label} is outside.`)
     end
 end
 

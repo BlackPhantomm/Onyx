@@ -123,7 +123,7 @@
         el('div', null, el('h2', null, 'In repair'), el('p.mono', null, `${c.state === 'tow' ? 'Towed' : 'Wrecked'} ${when(Number(c.since) - skew)}. It isn't gone, it just needs time.`)),
         el('div.clock', null, el('small', null, 'Ready in'), el('p', { id: 'left' }, countdown(left(c))))),
       el('div.bar', null, el('i', { id: 'done', style: `width:${100 * (1 - Math.min(1, left(c) / takes))}%` })),
-      el('p.say', null, `When it's done, the car comes back whole to the last place you parked it. The clock keeps going while you're away.`));
+      el('p.say', null, `When it's done, the car comes back whole${data.towing ? ', in its garage' : ' to the last place you parked it'}. The clock keeps going while you're away.`));
   }
   // A card with a picture, two lines, and something on the right.
   const card = (tone, d, name, text, more) => el(`div.card.repair.${tone}`, null,
@@ -263,12 +263,12 @@
   }
 
   // -------------------------------------------------------------- the notices
-  let gone = 0;
+  // Under each other, the newest last. More of them stay longer.
   function toast(tone, text) {
-    const t = el(`div.toast.${TONES[tone] || 'teal'}`, null, String(text));
-    $('#toasts').replaceChildren(t);
-    clearTimeout(gone);
-    gone = setTimeout(() => t.remove(), 4500);
+    const t = el(`div.toast.${TONES[tone] || 'teal'}`, null, String(text)), all = $('#toasts');
+    all.append(t);
+    while (all.children.length > 4) all.firstChild.remove();
+    setTimeout(() => t.remove(), 3000 + 1500 * all.children.length);
   }
 
   // -------------------------------------------------------------- the game

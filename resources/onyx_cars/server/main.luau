@@ -77,6 +77,11 @@ local function begin()
         Keys.tell(source)
         Keys.moved(source)
     end
+    -- Games that said hello before the garages were read got an empty list.
+    Garages.tellAll()
+    for source in Garages.games do
+        Garages.news(source)
+    end
 end
 
 Onyx.OnPlayerLoaded(function(who)

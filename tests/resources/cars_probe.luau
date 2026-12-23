@@ -140,3 +140,9 @@ register_command("mend", function(source, args)
     end
     Owned.fixed(car)
 end)
+-- A game that says hello before the cars are read, as after a restart.
+on("resource_started", function()
+    if Config.early_hello and real.player(1) then
+        Garages.hello(1)
+    end
+end)

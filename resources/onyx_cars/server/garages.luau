@@ -185,6 +185,12 @@ local function shown()
     return list
 end
 
+function Garages.tellAll()
+    for source in Garages.games do
+        net.emit(source, "onyx_cars:garages", shown())
+    end
+end
+
 function Garages.hello(source)
     Garages.games[source] = true
     net.emit(source, "onyx_cars:garages", shown())
@@ -219,9 +225,7 @@ end
 local function changed(garage)
     Store.saveGarage(garage.id)
     stand(garage)
-    for source in Garages.games do
-        net.emit(source, "onyx_cars:garages", shown())
-    end
+    Garages.tellAll()
     Page.refreshAll()
 end
 

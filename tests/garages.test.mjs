@@ -171,7 +171,11 @@ describe('garages', { concurrency: 4 }, () => {
     from = s.lines.length;
     await s.run('from 1 pay {"id":1,"account":"bank"}', /SENT say 1 \["ok","You paid \$250\. Your Mule is outside\."\]/);
     await s.line(/world car \d+ made/, from);
-    await s.run('from 1 pay {"id":1,"account":"bank"}', /It isn't in there/);
+    // The second click of a double click: not paid twice, and no error on top of the good news.
+    from = s.lines.length;
+    await s.run('from 1 pay {"id":1,"account":"bank"}', /DONE/);
+    await s.run('from 1 out {"id":1}', /DONE/);
+    assert.deepEqual(s.lines.slice(from).filter(l => /SENT say/.test(l)), []);
     assert.deepEqual([await cash(s), await cash(s, 'bank')], [100, 750]);
     assert.match(await state(s), / out open /);
   }));
@@ -214,6 +218,17 @@ describe('garages', { concurrency: 4 }, () => {
     await s.run('staff 1 remove 1', /STAFF 1 North Garage/);
     await s.run('staff 1 remove 2', /STAFF nil last_garage/);
     await s.run('garages', /2 North Garage 1\/1/);
+  }));
+
+  test('a game that says hello before the cars are read hears it all the same', () => withServer({ change: cheap('Config.early_hello = true') }, async s => {
+    await arrive(s, 'Ann');
+    await world(s);
+    await give(s, 'Ann', 'mule');
+    await saved();
+    const from = s.lines.length;
+    await s.run('restart onyx_cars');
+    await s.line(/SENT garages 1 \[\[\{.*Harbor Garage/, from);
+    await s.line(/SENT say 1 \["ok","The server restarted\. Your Mule is back in Harbor Garage\."\]/, from);
   }));
 
   test('nothing is towed before there is a garage and a lot', () => withServer({ change }, async s => {
