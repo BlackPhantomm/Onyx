@@ -32,7 +32,7 @@ leaves the game's bag, one buy that gives many (ammo), taking cash out at an ATM
 - The all-in-one HUD waits until asked for.
 
 ## Chunks, in order
-5. Garages
+5. Garages, 10-minute tow, impound lot: design approved, nothing built yet. Plan: docs/garages.md
 6. Doors and the shared "who is nearby" check
 7. XEL: scripts written once work on both. 8. QBCore scripts, then Qbox
 9. Settings panel in the game, 10. starter script, docs, release
