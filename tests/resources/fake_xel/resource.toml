@@ -1,0 +1,2 @@
+description = "Answers like XEL's core, with one character"
+server_scripts = ["server.luau"]

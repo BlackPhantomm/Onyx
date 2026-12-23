@@ -1,0 +1,18 @@
+-- A script in FiveM's style, without the SDK.
+RegisterCommand('fivem', function(source, args)
+    local ok, err = pcall(function()
+        local list = exports.onyx:GetPlayers()
+        assert(#list > 0, 'players')
+        local src = list[1].source
+        assert(exports.onyx:SetData(src, 'fivem', { a = 1 }, { save = false }) == true, 'set')
+        assert(exports.onyx:GetData(src, 'fivem').a == 1, 'get')
+        assert(exports.onyx:AddData(src, 'fivem.n', 2) == 2, 'add')
+        local no, why = exports.onyx:SetData(src, 'bad key', 1)
+        assert(no == nil and why == 'bad_key', 'reason')
+        local cash = exports.onyx:GetMoney(src, 'cash')
+        assert(exports.onyx:AddMoney(src, 'cash', 5, 'tip') == cash + 5, 'money')
+        assert(exports.onyx:GetJob(src).name == 'unemployed', 'job')
+        assert(exports.onyx:IsStaff(0, 'admin') == true, 'staff')
+    end)
+    print(ok and 'PASS fivem' or ('FAIL fivem: ' .. tostring(err)))
+end, true)

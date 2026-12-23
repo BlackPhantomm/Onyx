@@ -1,0 +1,160 @@
+-- What the menu shows, and the clicks that come back from it.
+local lines = {}   -- the end of Onyx's log, the newest first
+local MOST = 60
+
+on("onyx:log", function(line)
+    if type(line) ~= "table" then
+        return
+    end
+    table.insert(lines, 1, { at = line.at, category = line.category, script = line.script, name = line.name, character = line.character, text = line.text })
+    lines[MOST + 1] = nil
+end)
+
+local function readLog()
+    Onyx.GetLogs(MOST, function(rows)
+        if not rows then
+            return
+        end
+        -- What came in meanwhile is in both.
+        local newest = rows[1] and rows[1].at or 0
+        local kept = {}
+        for _, line in lines do
+            if line.at > newest then
+                table.insert(kept, line)
+            end
+        end
+        for _, row in rows do
+            if #kept < MOST then
+                table.insert(kept, { at = row.at, category = row.category, script = row.script, name = row.name, character = row.character, text = row.text })
+            end
+        end
+        lines = kept
+    end)
+end
+on("resource_started", readLog)
+
+local function playerList(source)
+    local money, jobs, gangs = Admin.can(source, "money"), Admin.can(source, "job"), Admin.can(source, "gang")
+    local choosing = Onyx.GetChoosing()
+    local list = {}
+    for _, p in players() do
+        local loaded = Onyx.GetPlayer(p.id)
+        local state = Admin.states[p.id] or {}
+        local _, rank = Admin.rank(p.id)
+        local entry = {
+            id = p.id, name = Admin.clean(p.name, 48), rank = rank, duty = state.duty == true,
+            frozen = state.frozen == true, godmode = state.godmode == true, invisible = state.invisible == true,
+            zone = p.zone, car = type(p.car) == "table" and (p.car.driver and "driver" or "rider") or nil,
+            character = loaded and loaded.character and loaded.character.name or nil,
+            choosing = table.find(choosing, p.id) ~= nil,
+            above = p.id ~= source and Admin.level(p.id) >= Admin.level(source),
+        }
+        if money then
+            entry.money = call("onyx", "GetMoney", p.id)
+        end
+        if jobs then
+            local job = call("onyx", "GetJob", p.id)
+            entry.job = job and { name = job.name, label = job.label, grade = job.grade.level, gradeLabel = job.grade.label, onDuty = job.onDuty }
+        end
+        if gangs then
+            local gang = call("onyx", "GetGang", p.id)
+            entry.gang = gang and { name = gang.name, label = gang.label, grade = gang.grade.level, gradeLabel = gang.grade.label }
+        end
+        table.insert(list, entry)
+    end
+    table.sort(list, function(a, b)
+        return a.id < b.id
+    end)
+    return list
+end
+
+local function data(source)
+    local can = {}
+    for name, action in Admin.actions do
+        can[name] = Admin.can(source, action.what)
+    end
+    can.log = Admin.can(source, "log")
+    local state = Admin.state(source)
+    local _, rank = Admin.rank(source)
+    local most = Config.max_ban_hours[Admin.rank(source) or ""]
+    can.ban = can.ban and most ~= nil
+    local out = {
+        me = source, rank = rank, duty = Admin.onDuty(source), needDuty = Config.require_duty,
+        on = { noclip = state.noclip == true, invisible = state.invisible == true, spectate = spectating(source) },
+        can = can, players = playerList(source),
+    }
+    if can.world then
+        local w = world.get()
+        out.world = { hour = w.hour, minute = w.minute, weather = w.weather, cycle = w.cycle, traffic = w.traffic, people = w.people,
+            cops = w.cops, nameplates = w.nameplates }
+    end
+    if can.ban then
+        out.maxBan = most
+        out.bans = Bans.show()
+        out.recent = {}
+        for _, who in Bans.recent do
+            if who.level < Admin.level(source) then
+                table.insert(out.recent, { id = who.id, name = who.name })
+            end
+        end
+    end
+    if can.log then
+        out.log = lines
+    end
+    return out
+end
+
+-- What doesn't change while the menu is open is sent once.
+local function lists()
+    local cars = {}
+    for _, section in call("onyx_cars", "GetSections") or {} do
+        local list = {}
+        for _, car in call("onyx_cars", "GetSection", section.name) or {} do
+            table.insert(list, { name = car.name, label = car.label })
+        end
+        table.insert(cars, { label = section.label, cars = list })
+    end
+    return { cars = cars, jobs = Onyx.GetJobs(), gangs = Onyx.GetGangs(), weathers = Admin.weathers, reason = Config.reason,
+        quick = Config.quick_reasons, colours = Config.colours, key = Config.key }
+end
+
+function Admin.open(source)
+    if not Admin.can(source, "players") then
+        return false, "You are not staff here."
+    end
+    net.emit(source, "onyx_admin:open", data(source), lists())
+    return true
+end
+
+net.on("onyx_admin:menu", function(sender)
+    Admin.open(sender)
+end)
+net.on("onyx_admin:refresh", function(sender)
+    if Admin.can(sender, "players") then
+        net.emit(sender, "onyx_admin:data", data(sender))
+    end
+end)
+net.on("onyx_admin:act", function(sender, name, given)
+    if Admin.level(sender) == 0 then
+        return
+    end
+    local ok, text = Admin.run(sender, name, given)
+    net.emit(sender, "onyx_admin:result", { ok = ok, text = text })
+    if Admin.can(sender, "players") then
+        net.emit(sender, "onyx_admin:data", data(sender))
+    end
+end)
+-- A game that just loaded this script.
+net.on("onyx_admin:hello", function(sender)
+    Admin.sendHidden(sender)
+    net.emit(sender, "onyx_admin:key", Config.key)
+end)
+net.limit("onyx_admin:menu", 10, 10000)
+net.limit("onyx_admin:refresh", 10, 10000)
+net.limit("onyx_admin:act", 30, 10000)
+net.limit("onyx_admin:hello", 5, 10000)
+
+-- For other scripts: call("onyx_admin", "IsOnDuty", source)
+provide("IsOnDuty", function(source)
+    return Admin.level(source) > 0 and Admin.onDuty(source)
+end)

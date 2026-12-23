@@ -1,0 +1,24 @@
+-- Which scripts may change money, jobs and gangs, and pick, make and delete characters for
+-- players. Reading is open to every script.
+--
+-- A script that tries without being allowed is refused, and Onyx tells you what
+-- to type to allow it:
+--
+--   onyx allow my_shop money
+--
+-- In game that is /onyx allow my_shop money. `onyx deny my_shop money` takes it
+-- back, and `onyx scripts` lists them all. It is remembered.
+Config.access = {
+    -- "ask": a new script can't until you allow it.
+    -- "allow": every script can, unless you deny it.
+    new_scripts = "ask",
+
+    -- You can also write them down here. What is here can't be changed by command.
+    -- my_shop = { money = true, jobs = false, gangs = false },
+    scripts = {
+        -- The admin menu: staff who may, change money, jobs and gangs with it.
+        onyx_admin = { money = true, jobs = true, gangs = true },
+        -- The screen where players pick their character.
+        onyx_characters = { characters = true },
+    },
+}

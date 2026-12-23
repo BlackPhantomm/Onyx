@@ -1,0 +1,597 @@
+-- Run by tests/core.test.mjs: `t <step> [values]` in the console does one step and
+-- prints "PASS <step>" or "FAIL <step>: why".
+local seen = {}
+on("onyx:dataChanged", function(source, key, value, before)
+    table.insert(seen, { source = source, key = key, value = value, before = before })
+end)
+on("onyx:log", function(line)
+    seen.log = line
+end)
+-- Bots can't click. This picks for them: the first character they have, or a new
+-- one with their name. `t auto off` stops it.
+local auto = true
+local function choose(source)
+    if not auto or not table.find(Onyx.GetChoosing(), source) then
+        return
+    end
+    local list = Onyx.GetCharacters(source)
+    if list[1] then
+        return Onyx.PickCharacter(source, list[1].id)
+    end
+    Onyx.CreateCharacter(source, { first = player(source).name, last = "Tester", birth = "1990-01-31" }, function(c, why)
+        if not c then
+            return print(`FAIL auto: {why}`)
+        end
+        Onyx.PickCharacter(source, c.id)
+    end)
+end
+Onyx.OnChoosing(function(source)
+    print(`CHOOSING {player(source) and player(source).name}`)
+    choose(source)
+end)
+Onyx.OnPlayerLoaded(function(p, isJoin)
+    print(`LOADED {p.name} id={p.id} join={isJoin} visits={p:Get("visits")}`)
+end)
+Onyx.OnPlayerReturned(function(p)
+    print(`RETURNED {p.name} id={p.id}`)
+end)
+Onyx.OnPlayerLeft(function(p, reason)
+    print(`LEFT {p.name} {reason}`)
+end)
+
+local function same(got, want, what)
+    if json.encode({ got }) ~= json.encode({ want }) then
+        error(`{what or "value"}: got {json.encode({ got })}, wanted {json.encode({ want })}`, 0)
+    end
+end
+local function refuses(want, ok, why)
+    same(ok, nil, "refused")
+    same(why, want, "reason")
+end
+local function byName(name)
+    for _, p in Onyx.GetPlayers() do
+        if p.name == name then
+            return p
+        end
+    end
+    error(`{name} isn't loaded`, 0)
+end
+
+local steps = {}
+
+function steps.data(name)
+    local p = byName(name)
+    same(p:Get("nothing"), nil)
+    same(p:Set("visits", 1, { save = true }), true)
+    same(p:Add("visits", 4), 5)
+    same(p:Set("bag", { items = { "a", "b" }, n = 1.5 }, { save = true, sync = "owner" }), true)
+    same(p:Get("bag"), { items = { "a", "b" }, n = 1.5 })
+    same(p:Set("tag", "red", { save = true, sync = "all" }), true)
+    same(p:Set("passing", true), true)
+    same(p:Set("off", false, { save = true }), true)
+    same(p:Get("off"), false)
+end
+
+function steps.sync(name)
+    local p = byName(name)
+    same(player_data.get(p.source, "onyx:visits"), nil, "server only value")
+    same(player_data.get(p.source, "onyx:tag"), "red")
+    same(player_data.is_private(p.source, "onyx:tag"), false, "tag private")
+    same(player_data.get(p.source, "onyx:bag").n, 1.5)
+    same(player_data.is_private(p.source, "onyx:bag"), true, "bag private")
+    -- Every way from one kind to another.
+    for _, from in { "server", "owner", "all" } do
+        for _, to in { "server", "owner", "all" } do
+            p:Set("moving", 1, { sync = from })
+            p:Set("moving", 2, { sync = to })
+            local shown = player_data.get(p.source, "onyx:moving")
+            same(shown, if to == "server" then nil else 2, `{from} to {to}`)
+            same(player_data.is_private(p.source, "onyx:moving"), to == "owner", `{from} to {to} private`)
+        end
+    end
+    -- What isn't said stays.
+    p:Set("tag", "red")
+    same(player_data.get(p.source, "onyx:tag"), "red")
+    p:Set("moving", nil)
+    same(player_data.get(p.source, "onyx:moving"), nil)
+end
+
+function steps.refusals(name)
+    local p = byName(name)
+    refuses("bad_key", p:Set("no spaces", 1))
+    refuses("bad_key", p:Set("", 1))
+    refuses("bad_key", p:Set(string.rep("x", 49), 1))
+    refuses("bad_key", p:Add(nil, 1))
+    refuses("bad_options", p:Set("a", 1, { sync = "everyone" }))
+    refuses("bad_options", p:Set("a", 1, { save = "yes" }))
+    refuses("too_big", p:Set("a", string.rep("x", 9000)))
+    refuses("not_a_number", p:Add("tag", 1))
+    refuses("not_a_number", p:Add("visits", "5"))
+    refuses("out_of_range", p:Add("visits", -100, { min = 0 }))
+    same(p:Get("visits"), 5, "unchanged")
+    refuses("no_such_player", Onyx.GetPlayer(9999))
+    refuses("no_such_player", Onyx.GetPlayer(nil))
+    refuses("no_such_player", Onyx.GetPlayerById(9999))
+    refuses("bad_category", Onyx.Log("no spaces", "x"))
+    refuses("bad_text", Onyx.Log("test", ""))
+    local n = 0
+    local why
+    for i = 1, 100 do
+        local ok, w = p:Set("many" .. i, i)
+        if not ok then
+            why = w
+            break
+        end
+        n += 1
+    end
+    same(why, "too_many")
+    for i = 1, n do
+        p:Set("many" .. i, nil)
+    end
+    same(p:Set("again", 1), true)
+    p:Set("again", nil)
+end
+
+function steps.events(name)
+    local p = byName(name)
+    table.clear(seen)
+    p:Set("watched", 1)
+    p:Set("watched", 2)
+    p:Set("watched", nil)
+    Onyx.Log("test", "hello", p.source, { n = 1 })
+    set_timeout(300, function()
+        local ok, err = pcall(function()
+            same(#seen, 3, "events")
+            same(seen[1], { source = p.source, key = "watched", value = 1 })
+            same(seen[2], { source = p.source, key = "watched", value = 2, before = 1 })
+            same(seen[3], { source = p.source, key = "watched", before = 2 })
+            same(seen.log.text, "hello")
+            same(seen.log.name, name)
+            same(seen.log.script, "onyx_test")
+            same(seen.log.data, { n = 1 })
+        end)
+        print(ok and "PASS events later" or `FAIL events later: {err}`)
+    end)
+end
+
+function steps.kept(name)
+    local p = byName(name)
+    same(p:Get("visits"), 5)
+    same(p:Get("bag"), { items = { "a", "b" }, n = 1.5 })
+    same(p:Get("off"), false)
+    same(p:Get("tag"), "red")
+    same(p:Get("passing"), nil, "not saved")
+    same(player_data.get(p.source, "onyx:tag"), "red", "sent again")
+    same(player_data.is_private(p.source, "onyx:bag"), true, "still private")
+    same(player_data.get(p.source, "onyx:passing"), nil)
+end
+
+function steps.staff(name, want)
+    local p = byName(name)
+    same(Onyx.IsStaff(0, "admin"), true, "console")
+    same(p.rank, want ~= "none" and want or nil, "rank")
+    same(p:IsStaff(), want ~= "none", "staff")
+    same(p:IsStaff("helper"), want ~= "none", "helper")
+    same(p:IsStaff("mod"), want == "mod" or want == "admin", "mod")
+    same(p:IsStaff("admin"), want == "admin", "admin")
+    same(p:IsStaff("amdin"), false, "misspelled")
+    same(Onyx.IsStaff(0, "amdin"), false, "misspelled, console")
+    same(Onyx.IsStaff(9999), false, "nobody")
+end
+
+function steps.global()
+    same(Onyx.SetGlobal("weather", "rain", { save = true, sync = "all" }), true)
+    same(Onyx.SetGlobal("secret", 7, { save = true }), true)
+    same(player_data.get(0, "onyx:weather"), "rain")
+    same(player_data.get(0, "onyx:secret"), nil)
+    refuses("bad_options", Onyx.SetGlobal("weather", 1, { sync = "owner" }))
+end
+
+function steps.globalkept()
+    same(Onyx.GetGlobal("weather"), "rain")
+    same(Onyx.GetGlobal("secret"), 7)
+    same(player_data.get(0, "onyx:weather"), "rain")
+end
+
+function steps.quick(name, value)
+    same(byName(name):Set("quick", value, { save = true }), true)
+end
+
+function steps.quickis(name, value)
+    same(byName(name):Get("quick"), value)
+end
+
+function steps.dropped(name)
+    local p = byName(name)
+    same(p:Get("passing"), true, "not saved, but the same visit")
+    same(player_data.get(p.source, "onyx:tag"), "red")
+    same(player_data.get(p.source, "onyx:bag").n, 1.5)
+    same(player_data.is_private(p.source, "onyx:bag"), true, "still private")
+end
+
+function steps.kick(name)
+    same(kick(byName(name).source, "test"), true)
+end
+
+function steps.busy(name)
+    local p = byName(name)
+    for i = 1, 500 do
+        same(p:Add("busy", 1, { save = true, sync = "all" }), i)
+        Onyx.Log("busy", `line {i}`, p.source)
+    end
+end
+
+function steps.cars()
+    same(call("onyx_cars", "GetCar", "ambulance").section, "ems")
+    same(call("onyx_cars", "GetCar", "nope"), nil)
+    same(#call("onyx_cars", "GetSections"), 4)
+    same(#call("onyx_cars", "GetSection", "police"), 4)
+end
+
+function steps.carsbroken()
+    -- One bad line of ems is gone, trucking is off, the rest is there.
+    same(call("onyx_cars", "GetCar", "ambulance").section, "ems")
+    same(call("onyx_cars", "GetCar", "broken"), nil)
+    same(call("onyx_cars", "GetCar", "hauler"), nil)
+    same(call("onyx_cars", "GetCar", "policeriot").section, "police")
+end
+
+local moneySeen, jobSeen, gangSeen = {}, {}, {}
+Onyx.OnMoneyChanged(function(...)
+    table.insert(moneySeen, { ... })
+end)
+Onyx.OnJobChanged(function(source, job, before)
+    table.insert(jobSeen, { source, job.name, job.grade.level, job.onDuty, before.name })
+end)
+
+Onyx.OnGangChanged(function(source, gang, before)
+    table.insert(gangSeen, { source, gang.name, gang.grade.level, before.name })
+end)
+
+function steps.money(a, b)
+    local p, q = byName(a), byName(b)
+    same(p:GetMoney(), { cash = 500, bank = 2500 }, "start")
+    same(p:AddMoney("cash", 100, "found"), 600)
+    same(p:RemoveMoney("cash", 600), 0, "down to nothing")
+    refuses("not_enough", p:RemoveMoney("cash", 1))
+    refuses("no_such_account", p:AddMoney("gold", 1))
+    refuses("no_such_account", p:GetMoney("gold"))
+    for _, bad in { 0, -5, 1.5, 0 / 0, math.huge, 1e13, "5", false } do
+        refuses("bad_amount", p:AddMoney("cash", bad))
+        refuses("bad_amount", p:RemoveMoney("cash", bad))
+        refuses("bad_amount", p:TransferMoney(q, "cash", bad))
+        refuses("bad_amount", p:MoveMoney("bank", "cash", bad))
+    end
+    refuses("bad_amount", p:SetMoney("cash", -1))
+    refuses("no_such_account", p:SetMoney("gold", 1))
+    same(p:MoveMoney("bank", "cash", 500), 2000)
+    same(p:GetMoney(), { cash = 500, bank = 2000 }, "moved")
+    refuses("not_enough", p:MoveMoney("bank", "cash", 2001))
+    refuses("same_account", p:MoveMoney("bank", "bank", 1))
+    refuses("no_such_account", p:MoveMoney("bank", "gold", 1))
+    same(p:GetMoney(), { cash = 500, bank = 2000 }, "nothing half done")
+    same(p:TransferMoney(q, "cash", 200, "lent"), 300)
+    same(q:GetMoney("cash"), 700)
+    refuses("not_enough", p:TransferMoney(q, "cash", 301))
+    refuses("same_player", p:TransferMoney(p, "cash", 1))
+    refuses("no_such_player", p:TransferMoney(9999, "cash", 1))
+    same(p:SetMoney("bank", 1e12), 1e12)
+    refuses("too_much", p:AddMoney("bank", 1))
+    same(p:SetMoney("bank", 0), 0)
+    same(p:GetMoney(), { cash = 300, bank = 0 })
+    -- Only through the functions for money.
+    refuses("reserved", p:Set("money", { cash = 1 }))
+    refuses("reserved", p:Add("money", 1))
+    refuses("reserved", p:Set("job", nil))
+    refuses("reserved", p:Set("job.saved", { name = "police", grade = 4 }))
+    -- Their own game sees it, and nobody else's.
+    same(player_data.get(p.source, "onyx:money").cash, 300)
+    same(player_data.is_private(p.source, "onyx:money"), true)
+    same(player_data.get(p.source, "onyx:job.saved"), nil)
+end
+
+function steps.functions(a)
+    refuses("bad_value", byName(a):Set("fn", function() end))
+    refuses("bad_value", byName(a):Set("fn", { run = print }))
+    refuses("reserved", Onyx.SetGlobal("access", { evil = { money = true } }, { save = true }))
+end
+
+function steps.duty(a)
+    same(byName(a):SetDuty(false), true)
+end
+
+function steps.moneyevents(a)
+    same(moneySeen[1], { byName(a).source, "cash", 600, 100, "found" })
+    same(moneySeen[2][4], -600)
+end
+
+function steps.jobs(a)
+    local p = byName(a)
+    same(p:GetJob().name, "unemployed")
+    same(p:GetJob().onDuty, true, "no duty counts as on duty")
+    refuses("no_duty", p:SetDuty(false))
+    refuses("no_such_job", p:SetJob("astronaut", 0))
+    refuses("no_such_grade", p:SetJob("police", 5))
+    refuses("no_such_grade", p:SetJob("police", -1))
+    refuses("no_such_grade", p:SetJob("police", 0.5))
+    refuses("no_such_grade", p:SetJob("police", "2"))
+    same(p:SetJob("police", 2), true)
+    local job = p:GetJob()
+    same(job.grade, { level = 2, label = "Sergeant", pay = 350, boss = false })
+    same(job.onDuty, false, "starts off duty")
+    same(p:HasJob("police"), true)
+    same(p:HasJob("police", 2), true)
+    same(p:HasJob("police", 3), false)
+    same(p:HasJob("police", 0, true), false, "off duty")
+    same(p:HasJob("ambulance"), false)
+    same(#Onyx.GetPlayersByJob("police"), 1)
+    same(#Onyx.GetPlayersByJob("police", true), 0)
+    same(p:SetDuty(true), true)
+    same(#Onyx.GetPlayersByJob("police", true), 1)
+    refuses("bad_value", p:SetDuty("yes"))
+    same(p:SetJob("police", 4), true)
+    same(p:GetJob().onDuty, true, "a new grade keeps the duty")
+    same(p:GetJob().grade.boss, true)
+    same(player_data.get(p.source, "onyx:job").grade.label, "Chief")
+    same(player_data.is_private(p.source, "onyx:job"), true)
+    same(#Onyx.GetJobs(), 4)
+end
+
+function steps.jobevents(a)
+    local src = byName(a).source
+    same(jobSeen[1], { src, "police", 2, false, "unemployed" })
+    same(jobSeen[2], { src, "police", 2, true, "police" })
+    same(jobSeen[3], { src, "police", 4, true, "police" })
+end
+
+function steps.jobis(a, want)
+    local job = byName(a):GetJob()
+    same(`{job.name}.{job.grade.level}.{if job.onDuty then "on" else "off"}`, want)
+end
+
+function steps.hire(a, job)
+    same(byName(a):SetJob(job, 0), true)
+    same(byName(a):SetDuty(true), true)
+end
+
+function steps.gangs(a, b)
+    local p, q = byName(a), byName(b)
+    same(p:GetGang(), { name = "none", label = "No gang", section = "none", grade = { level = 0, label = "None", boss = false } })
+    refuses("no_such_gang", p:SetGang("crows", 0))
+    refuses("no_such_gang", p:SetGang(nil))
+    for _, bad in { 4, -1, 0.5, "2", {} } do
+        refuses("no_such_grade", p:SetGang("vipers", bad))
+    end
+    same(p:GetGang().name, "none", "nothing changed")
+    same(p:SetGang("vipers"), true)
+    same(p:SetGang("vipers", 3), true)
+    same(p:GetGang(), { name = "vipers", label = "Vipers", section = "street", grade = { level = 3, label = "Leader", boss = true } })
+    same(p:HasGang("vipers"), true)
+    same(p:HasGang("vipers", 3), true)
+    same(p:HasGang("kings"), false)
+    same(q:SetGang("vipers", 1), true)
+    same(q:HasGang("vipers", 2), false)
+    same(#Onyx.GetPlayersByGang("vipers"), 2)
+    same(#Onyx.GetPlayersByGang("kings"), 0)
+    same(q:SetGang("none"), true)
+    same(Onyx.GetPlayersByGang("vipers")[1].source, p.source)
+    same(Onyx.GetGangs()[1].name, "none")
+    same(#Onyx.GetGangs(), 3)
+    same(p:GetJob().name, "unemployed", "the job is another thing")
+    -- Only through its own functions, and only their own game sees it.
+    refuses("reserved", p:Set("gang", nil))
+    refuses("reserved", p:Set("gang.saved", { name = "kings", grade = 3 }))
+    same(player_data.get(p.source, "onyx:gang").grade.label, "Leader")
+    same(player_data.is_private(p.source, "onyx:gang"), true)
+    same(player_data.get(p.source, "onyx:gang.saved"), nil)
+end
+
+function steps.gangevents(a, b)
+    local src, other = byName(a).source, byName(b).source
+    same(gangSeen, {
+        { src, "vipers", 0, "none" }, { src, "vipers", 3, "vipers" }, { other, "vipers", 1, "none" }, { other, "none", 0, "vipers" },
+    })
+end
+
+function steps.gangis(a, want)
+    local gang = byName(a):GetGang()
+    same(`{gang.name}.{gang.grade.level}`, want)
+end
+
+function steps.bankis(a, want)
+    same(byName(a):GetMoney("bank"), tonumber(want))
+end
+
+-- Money goes round between two players without end.
+function steps.trade(a, b)
+    local p, q = byName(a), byName(b)
+    set_interval(5, function()
+        for i = 1, 5 do
+            p:TransferMoney(q, "bank", 7)
+            q:TransferMoney(p, "cash", 3)
+            q:MoveMoney("bank", "cash", 2)
+        end
+    end)
+end
+
+function steps.xel(a)
+    local p = byName(a)
+    same(p:GetMoney(), { cash = 11, bank = 22, dirty = 33 })
+    same(p:GetMoney("dirty"), 33)
+    refuses("xel_keeps_it", p:AddMoney("cash", 5))
+    refuses("xel_keeps_it", p:SetMoney("cash", 5))
+    refuses("xel_keeps_it", p:SetJob("police", 0))
+    refuses("xel_keeps_it", p:SetDuty(true))
+    local job = p:GetJob()
+    same({ job.name, job.section, job.onDuty, job.grade.pay, job.grade.boss }, { "taxi", "service", true, 40, false })
+    same(p:HasJob("taxi", 1), true)
+    same(player_data.get(p.source, "onyx:money"), nil, "Onyx's own isn't shown")
+    same(player_data.get(p.source, "onyx:job"), nil)
+    -- No gangs with XEL.
+    refuses("xel_keeps_it", p:GetGang())
+    refuses("xel_keeps_it", p:SetGang("vipers", 0))
+    same(p:HasGang("none"), false)
+    same(Onyx.GetGangs(), {})
+    same(Onyx.GetPlayersByGang("none"), {})
+    same(player_data.get(p.source, "onyx:gang"), nil)
+end
+
+function steps.xelgone(a)
+    -- XEL is being restarted: Onyx must not become the bank meanwhile.
+    refuses("loading", byName(a):GetMoney())
+    refuses("xel_keeps_it", byName(a):AddMoney("cash", 5))
+end
+
+-- Characters. `c <what> <name> [values]` prints "C <what>: <what came of it>", a
+-- moment later when the database is asked.
+local function sourceOf(name)
+    for _, p in players() do
+        if p.name == name then
+            return p.id
+        end
+    end
+    return -1
+end
+local function who(c)
+    return `{c.name}, slot {c.slot}, {c.birth}`
+end
+local ops = {}
+function ops.auto(_, on)
+    auto = on == "on"
+    return "ok"
+end
+function ops.make(source, first, last, birth, slot, done)
+    return Onyx.CreateCharacter(source, { first = first, last = last, birth = birth, slot = tonumber(slot) }, function(c, why)
+        done(c and who(c) or why)
+    end)
+end
+-- Everything that must be refused at once, and nothing of it made.
+function ops.bad(source)
+    local function why(first, last, birth, more)
+        local info = more or {}
+        info.first, info.last, info.birth = first, last, birth
+        return (select(2, Onyx.CreateCharacter(source, info)))
+    end
+    local ok = "1990-01-31"
+    for _, name in { "", "A", "  A  ", "Ann2", "Ann!", "-Ann", "Ann-", "An--na", "O' Neil", string.rep("a", 21), string.rep("é", 21), "<b>", "Ann\u{202E}", "Аня", 5, {} } do
+        same(why(name, "Vale", ok), "bad_name", tostring(name))
+        same(why("Marcus", name, ok), "bad_name", tostring(name))
+    end
+    for _, birth in { "", "1990-1-31", "31-01-1990", "1990-02-30", "1991-02-29", "1990-13-01", "1990-00-10", "1990-01-00", "x", 5, { 1 } } do
+        same(why("Marcus", "Vale", birth), "bad_birth", tostring(birth))
+    end
+    same(why("Marcus", "Vale", nil), "bad_birth")
+    same(why("Marcus", "Vale", "1800-01-01"), "bad_age")
+    same(why("Marcus", "Vale", os.date("!%Y-01-01")), "bad_age")
+    for _, slot in { 0, 4, 1.5, -1, "1", {} } do
+        same(why("Marcus", "Vale", ok, { slot = slot }), "no_free_slot", tostring(slot))
+    end
+    same(select(2, Onyx.CreateCharacter(source, "x")), "bad_name")
+    for _, id in { 9999, "1", {} } do
+        same(select(2, Onyx.PickCharacter(source, id)), "no_such_character")
+        same(select(2, Onyx.DeleteCharacter(source, id)), "no_such_character")
+    end
+    same(#Onyx.GetCharacters(source), 0, "made one")
+    same(select(2, Onyx.GetPlayer(source)), "loading")
+    same(select(2, Onyx.GetCharacters(9999)), "no_such_player")
+    same(select(2, Onyx.LeaveCharacter(source)), "loading")
+    return "ok"
+end
+-- Two at once: the second one is refused.
+function ops.twice(source, _, _, _, _, done)
+    local second
+    Onyx.CreateCharacter(source, { first = "Jo", last = "One", birth = "1990-01-31" }, function() done(second) end)
+    second = select(2, Onyx.CreateCharacter(source, { first = "Jo", last = "Two", birth = "1990-01-31" }))
+    second ..= " " .. select(2, Onyx.PickCharacter(source, 1))
+    return true
+end
+function ops.list(source)
+    local out = {}
+    for _, c in Onyx.GetCharacters(source) do
+        table.insert(out, `{c.slot} {c.name} {c.money and c.money.cash} {c.job and c.job.label}`)
+    end
+    return table.concat(out, "; ")
+end
+local function byFirst(source, first)
+    for _, c in Onyx.GetCharacters(source) or {} do
+        if c.first == first then
+            return c.id
+        end
+    end
+    return -1
+end
+function ops.gangs(source)
+    local out = {}
+    for _, c in Onyx.GetCharacters(source) do
+        table.insert(out, `{c.first} {c.gang and `{c.gang.label} {c.gang.grade.label}`}`)
+    end
+    return table.concat(out, "; ")
+end
+function ops.pick(source, first, _, _, _, done)
+    return Onyx.PickCharacter(source, byFirst(source, first), function(ok, why)
+        done(tostring(ok or why))
+    end)
+end
+function ops.delete(source, first, _, _, _, done)
+    return Onyx.DeleteCharacter(source, byFirst(source, first), function(ok, why)
+        done(tostring(ok or why))
+    end)
+end
+function ops.leave(source)
+    local ok, why = Onyx.LeaveCharacter(source)
+    return tostring(ok or why)
+end
+function ops.set(source, key, value)
+    local p = Onyx.GetPlayer(source)
+    same(p:Set(key, value, { save = true, sync = "all" }), true)
+    return "ok"
+end
+-- What a script and the games see of who plays now.
+function ops.now(source, key)
+    local p = Onyx.GetPlayer(source)
+    local shown = player_data.get(source, "onyx:character")
+    same(shown, p.character, "in their own game")
+    same(p:Get("character"), p.character, "as data")
+    if p.character then
+        same(player_data.is_private(source, "onyx:character"), true)
+        same(Onyx.GetPlayerByCharacter(p.character.id).source, source)
+        refuses("reserved", p:Set("character", { id = 1 }))
+    end
+    same(player_data.get(source, `onyx:{key}`), p:Get(key), "sent")
+    return `{p.character and p.character.name} {p:GetMoney("cash")} {p:GetJob().name} {p:Get(key)}`
+end
+function ops.zone(source)
+    return tostring(player(source).zone)
+end
+-- Nothing of a character stays in the games while they choose.
+function ops.nothing(source)
+    for _, key in { "character", "money", "job", "gang", "bag" } do
+        same(player_data.get(source, "onyx:" .. key), nil, key)
+    end
+    return "ok"
+end
+register_command("c", function(source, args)
+    if source ~= 0 then
+        return
+    end
+    local what = args[1]
+    local function done(text)
+        print(`C {what}: {text}`)
+    end
+    local ran, ok, why = pcall(ops[what], sourceOf(args[2]), args[3], args[4], args[5], args[6], done)
+    if not ran then
+        done(`FAIL {ok}`)
+    elseif type(ok) == "string" then
+        done(ok)
+    elseif not ok then
+        done(tostring(why))
+    end
+end)
+
+register_command("t", function(source, args)
+    if source ~= 0 then
+        return
+    end
+    local ok, err = pcall(steps[args[1]], args[2], args[3])
+    print(ok and `PASS {args[1]}` or `FAIL {args[1]}: {err}`)
+end)

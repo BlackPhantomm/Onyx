@@ -6,7 +6,79 @@ Created by BlckPhantom
 
 A framework base that any server can run and any creator can build on.
 
-**Status: design stage.** Nothing is built yet and there is no release date.
+**Status: early.** The base is written and tested on a real server with test
+bots. It hasn't been tested in the game yet, and there is no release date.
+
+## What's here now
+
+| Resource | |
+|---|---|
+| `resources/onyx` | The core: players, characters, money, jobs, gangs, staff ranks, shared data and the log |
+| `resources/onyx_characters` | The screen where players pick or make their character |
+| `resources/onyx_admin` | The admin menu |
+| `resources/onyx_cars` | Car lists in sections: police, EMS, trucking, custom |
+| `resources/onyx_example` | A small script to copy. It doesn't start by itself |
+
+Items, doors and the settings panel aren't built yet.
+
+## Try it
+
+1. Copy the folders in `resources/` into your server's `resources/`.
+2. In the server console: `refresh`, then `start onyx`, `start onyx_characters`,
+   `start onyx_cars` and `start onyx_admin`.
+3. Settings are in `onyx/config/`, the jobs in `onyx/jobs/` and the gangs in
+   `onyx/gangs/`, one file for each section. The two gangs there are examples.
+   After a change: `restart onyx`.
+
+Onyx saves in FasterMP's built-in database, so there is nothing else to install.
+**Your scripts ask first.** A new script can't change money, jobs or gangs until you
+allow it. The first time one tries, the console says what to type, such as
+`onyx allow my_shop money`. `onyx scripts` lists them. To let every script in, see
+`onyx/config/access.luau`.
+
+`/onyx` shows staff how it is doing, a player's data and the log, and changes
+money, jobs and gangs. Players have `/money`, `/job`, `/gang` and `/duty`.
+
+If XEL is on the server, it keeps the money and the jobs. Onyx reads them from
+it, but can't change them yet. Gangs are off with XEL for now.
+
+Writing a script? Everything is in [docs/api.md](docs/api.md). How it is tested
+is in [docs/testing.md](docs/testing.md).
+
+## Characters
+
+![Picking a character](docs/onyx-characters.jpg)
+
+Each player has 3 characters and picks one when they join. Money, the job, the
+gang and what scripts save belong to the character. Staff ranks and bans belong to
+the player.
+
+- How many, how old they can be and whether players may delete one is in
+  `onyx/config/characters.luau`. You can also turn characters off there.
+- `/characters` goes back to the screen, on foot and after a minute of playing.
+- What players had before there were characters goes to the first one they make.
+- A deleted character is only put away. `/onyx restore <number>` brings it back, and
+  the number is in `/onyx logs`.
+- The start money is for a player's first 3 only, so deleting and making a new one
+  doesn't pay.
+
+With XEL on the server, XEL has the characters and this screen stays away.
+
+## The admin menu
+
+![The admin menu](docs/onyx-admin.jpg)
+
+F10 or `/admin` opens it, for staff only. It has the players, spawning cars, the
+weather and the time, bans, restarting scripts and the log.
+
+- **Who is staff** is set in the server console, with FasterMP's permissions. To
+  make everybody in `group.moderator` a moderator:
+  `add_ace group.moderator onyx.rank.mod allow`. The ranks are in
+  `onyx/config/staff.luau`.
+- **Going on duty** comes first: the switch at the top of the menu, or `/aduty`.
+- **What each rank may do**, the key, the ban lengths and the colours are in
+  `onyx_admin/config.luau`. Nobody can do anything to their own rank or above.
+- Everything also works as a command. They all start with `a`, such as `/akick`.
 
 ## The idea
 
