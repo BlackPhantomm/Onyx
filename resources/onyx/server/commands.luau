@@ -24,9 +24,11 @@ local function who(source)
 end
 
 local function target(source, text)
-    local record, why = Players.find(tonumber(text) or -1)
+    local number = tonumber(text) or -1
+    local record, why = Players.find(number)
     if not record then
-        reply(source, why == "loading" and "Still loading." or "No such player. Use their number.")
+        reply(source, Players.choosing[number] and "They are picking a character."
+            or why == "loading" and "Still loading." or "No such player. Use their number.")
     end
     return record
 end
@@ -34,19 +36,23 @@ end
 function actions.status(source)
     local state = Core.ready and "ready" or "not ready"
     local saving = Store.waiting() and "changes waiting to be saved" or "everything saved"
-    reply(source, `Onyx {Core.version}: {state}, {size(Players.bySource)} players, {size(Players.loading)} loading, {saving}`)
+    local choosing = size(Players.choosing)
+    reply(source, `Onyx {Core.version}: {state}, {size(Players.bySource)} players, {size(Players.loading)} loading, {choosing > 0 and `{choosing} picking a character, ` or ""}{saving}`)
     if Log.dropped > 0 then
         reply(source, `{Log.dropped} log lines were lost because they couldn't be saved`)
     end
 end
 
 function actions.player(source, args)
-    local record, why = Players.find(tonumber(args[2]) or -1)
+    local record = target(source, args[2])
     if not record then
-        return reply(source, why == "loading" and "Still loading." or "No such player. Use their number: /onyx player 3")
+        return
     end
     local rank = Staff.rank(record.source) or "none"
     reply(source, `#{record.source} {record.name}, Onyx id {record.id or "none (guest)"}, rank {rank}`)
+    if record.character then
+        reply(source, `  plays {record.character.name}, character {record.character.id}`)
+    end
     local keys = {}
     for key in record.data do
         table.insert(keys, key)
@@ -94,18 +100,47 @@ function actions.jobs(source)
     end
 end
 
+function actions.characters(source, args)
+    local account, why = Players.account(tonumber(args[2]) or -1)
+    if not account then
+        return reply(source, why == "no_characters" and "They have no characters: a guest, or characters are off."
+            or why == "loading" and "Still loading." or "No such player. Use their number: /onyx characters 3")
+    end
+    local list = Characters.list(account)
+    reply(source, `{account.name} has {#list} of {Config.characters.slots}.`)
+    for _, row in list do
+        reply(source, `  slot {row.slot}: {row.name}, character {row.id}, born {row.birth}`)
+    end
+end
+
+-- /onyx restore 12, the number is in the log
+function actions.restore(source, args)
+    local id = tonumber(args[2])
+    if not id or id % 1 ~= 0 then
+        return reply(source, "Use: /onyx restore <character number>. The log has it: /onyx logs")
+    end
+    Characters.restore(id, function(name, why)
+        if not name then
+            return reply(source, why == "no_such_character" and "No deleted character has that number."
+                or why == "no_free_slot" and "They have no free slot for it." or `Not done: {why}`)
+        end
+        Log.add("characters", `{name} (character {id}) is back, says {who(source)}`, { source = source, script = "onyx" })
+        reply(source, `{name} is back.`)
+    end)
+end
+
 local function decide(allowed)
     return function(source, args)
         local script, right = args[2], args[3]
         if not script or not right then
-            return reply(source, `Use: /onyx {args[1]} <script> money|jobs`)
+            return reply(source, `Use: /onyx {args[1]} <script> money|jobs|characters`)
         end
         local ok, why = Access.set(script, right, allowed)
         if not ok then
             return reply(source, why == "in_config" and "That one is set in config/access.luau. Change it there."
-                or why == "no_such_right" and "It is money or jobs." or `Not done: {why}`)
+                or why == "no_such_right" and "It is money, jobs or characters." or `Not done: {why}`)
         end
-        local text = `{script} {allowed and "may now" or "may no longer"} change {right}`
+        local text = `{script} {allowed and "may now" or "may no longer"} {right == "characters" and "pick" or "change"} {right}`
         Log.add("access", `{text}, says {who(source)}`, { source = source, script = "onyx" })
         reply(source, `{text}.`)
     end
@@ -120,7 +155,11 @@ function actions.scripts(source)
         return reply(source, "No script has asked yet.")
     end
     for _, script in list do
-        reply(source, `{script.name}: money {script.money and "yes" or "no"}, jobs {script.jobs and "yes" or "no"}`)
+        local parts = {}
+        for _, right in Access.rights do
+            table.insert(parts, `{right} {script[right] and "yes" or "no"}`)
+        end
+        reply(source, `{script.name}: {table.concat(parts, ", ")}`)
     end
 end
 
@@ -135,7 +174,7 @@ function actions.logs(source, args)
         end
         for i = #rows, 1, -1 do
             local row = rows[i]
-            local who = row.name and ` {row.name}:` or ""
+            local who = row.name and ` {row.name}{row.character and ` ({row.character})` or ""}:` or ""
             reply(source, `{os.date("!%m-%d %H:%M", row.at)} [{row.category}]{who} {row.text}`)
         end
     end)
@@ -147,23 +186,25 @@ register_command("onyx", function(source, args)
     end
     local action = actions[args[1] or "status"]
     if not action then
-        return reply(source, "Use: /onyx status, player, money, job, jobs, scripts, allow, deny or logs")
+        return reply(source, "Use: /onyx status, player, money, job, jobs, characters, restore, scripts, allow, deny or logs")
     end
     action(source, args)
 end, {
     help = "Onyx: state, a player's data, the log",
-    usage = "/onyx [status | player | money | job | jobs | scripts | allow | deny | logs]",
+    usage = "/onyx [status | player | money | job | jobs | characters | restore | scripts | allow | deny | logs]",
     details = {
         "status: how Onyx is doing",
         "player <number>: what is kept about them",
         "money <number> add|remove|set <account> <amount>",
         "job <number> <job> [grade]",
         "jobs: every job there is",
-        "scripts: which scripts may change money and jobs",
-        "allow <script> money|jobs, and deny: decide that",
+        "characters <number>: the characters of a player",
+        "restore <character number>: bring a deleted one back",
+        "scripts: which scripts may change money, jobs and characters",
+        "allow <script> money|jobs|characters, and deny: decide that",
         "logs [how many]: the last lines of the log",
     },
-    complete = { { "status", "player", "money", "job", "jobs", "scripts", "allow", "deny", "logs" } },
+    complete = { { "status", "player", "money", "job", "jobs", "characters", "restore", "scripts", "allow", "deny", "logs" } },
 })
 
 local function forPlayer(name, help, fn)

@@ -1,0 +1,7 @@
+description = "Onyx characters: the screen where players pick theirs. Created by BlckPhantom"
+version = "0.1.0"
+dependencies = ["onyx"]
+server_scripts = ["onyx.luau", "config.luau", "server.luau"]
+client_scripts = ["client.luau"]
+ui_page = "ui/index.html"
+files = ["ui/index.html", "ui/style.css", "ui/app.js"]

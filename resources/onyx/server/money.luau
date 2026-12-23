@@ -38,7 +38,7 @@ function Money.setup(record)
     local money = before and table.clone(before) or {}
     for _, account in Config.accounts do
         if money[account.name] == nil then
-            money[account.name] = (not before and record.id) and account.start or 0
+            money[account.name] = (not before and record.row) and account.start or 0
         end
     end
     Data.setOwn(record, "money", money, { sync = "owner", save = true })

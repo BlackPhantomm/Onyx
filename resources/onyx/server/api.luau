@@ -18,10 +18,20 @@ local function withPlayer(fn)
     end
 end
 
+local function withAccount(fn)
+    return function(source, ...)
+        local account, why = Players.account(source)
+        if not account then
+            return nil, why
+        end
+        return fn(account, ...)
+    end
+end
+
 -- For a script that was allowed to. `args` is how many values the function takes:
 -- anything after them is dropped, and the name of the calling script comes next.
-local function guarded(right, args, fn)
-    return withPlayer(function(record, ...)
+local function guarded(right, args, fn, with)
+    return (with or withPlayer)(function(record, ...)
         local script = invoking()
         if not Access.allows(script, right) then
             return nil, "not_allowed"
@@ -34,7 +44,7 @@ end
 
 local Api = {}
 
--- Right is "money" or "jobs". When the answer is no, whoever runs the server is
+-- Right is "money", "jobs" or "characters". When the answer is no, whoever runs the server is
 -- told how to allow it, so ask when your script starts.
 function Api.IsAllowed(right)
     if not Core.ready then
@@ -57,11 +67,21 @@ end
 Api.GetPlayer = withPlayer(Players.snapshot)
 
 function Api.GetPlayerById(id)
-    local record = Players.byId[id]
-    if not record then
+    local account = Players.byId[id]
+    if not account then
         return nil, "no_such_player"
     end
-    return Players.snapshot(record)
+    return Api.GetPlayer(account.source)
+end
+
+-- Whoever plays this character now.
+function Api.GetPlayerByCharacter(id)
+    for _, record in Players.bySource do
+        if record.character and record.character.id == id then
+            return Players.snapshot(record)
+        end
+    end
+    return nil, "no_such_player"
 end
 
 function Api.GetPlayers()
@@ -122,6 +142,35 @@ Api.SetJob = guarded("jobs", 2, Jobs.set)
 Api.SetDuty = guarded("jobs", 1, Jobs.setDuty)
 Api.GetJobs = Jobs.list
 Api.GetPlayersByJob = Jobs.players
+
+-- ------------------------------------------------------------- characters
+-- For a script that shows the choice. onyx_characters is one.
+
+-- Everybody who has to pick a character now, by their number.
+function Api.GetChoosing()
+    local list = {}
+    for source in Players.choosing do
+        table.insert(list, source)
+    end
+    table.sort(list)
+    return list
+end
+
+Api.GetCharacters = withAccount(function(account)
+    account.shown = true
+    return Characters.list(account)
+end)
+
+function Api.GetCharacterRules()
+    local c = Config.characters
+    return { on = Characters.on(), slots = c.slots, youngest = c.ages[1], oldest = c.ages[2], canDelete = c.can_delete == true }
+end
+
+-- `fn` hears how it went, a moment later.
+Api.CreateCharacter = guarded("characters", 2, Characters.create, withAccount)
+Api.PickCharacter = guarded("characters", 2, Characters.pick, withAccount)
+Api.DeleteCharacter = guarded("characters", 2, Characters.delete, withAccount)
+Api.LeaveCharacter = guarded("characters", 0, Characters.leave)
 
 Api.GetRank = Staff.rank
 Api.IsStaff = Staff.is

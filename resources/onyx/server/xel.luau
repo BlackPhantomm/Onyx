@@ -16,6 +16,10 @@ function Xel.check()
             Money.setup(record)
             Jobs.setup(record, false)
         end
+        -- XEL has the characters, so nobody has to pick one of Onyx's.
+        for _, account in table.clone(Players.choosing) do
+            Players.load(account, true)
+        end
     end
     return Xel.here
 end

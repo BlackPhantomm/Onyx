@@ -71,7 +71,7 @@ test('leaving and coming back before it was saved keeps the newest', () => withS
   const from = s.lines.length;
   await s.step('kick', 'Ann');
   await s.line(/LEFT Ann/, from);
-  assert.equal((await s.sql('SELECT data FROM players'))[0].data, '{}', 'not on the disk yet');
+  assert.equal((await s.sql('SELECT data FROM characters'))[0].data, '{}', 'not on the disk yet');
   const back = await s.join('Ann');
   assert.equal(back.id, ann.id);
   assert.equal(back.isJoin, 'true');
@@ -79,7 +79,7 @@ test('leaving and coming back before it was saved keeps the newest', () => withS
   // A normal stop saves it.
   await s.run('stop onyx', /onyx stopped/);
   await sleep(500);
-  const [row] = await s.sql('SELECT data FROM players');
+  const [row] = await s.sql('SELECT data FROM characters');
   assert.equal(JSON.parse(row.data).quick.v, 'newest');
 }));
 
@@ -90,15 +90,14 @@ test('damaged data is never taken for a new player', async () => {
     await s.line(/Onyx \S+ is ready/);
     await s.join('Ann');
     await s.kill();
-    await s.sql("UPDATE players SET data = '{broken'", false);
+    await s.sql("UPDATE characters SET data = '{broken'", false);
     await s.start();
     await s.line(/Onyx \S+ is ready/);
     s.connect('Ann');
-    await s.line(/COULDN'T LOAD Ann/);
-    await s.run('onyx player 1', /Still loading/);
+    await s.line(/COULDN'T LOAD Ann Tester/);
     await s.run('stop onyx', /onyx stopped/);
     await sleep(300);
-    assert.equal((await s.sql('SELECT data FROM players'))[0].data, '{broken');
+    assert.equal((await s.sql('SELECT data FROM characters'))[0].data, '{broken');
   } finally {
     await s.remove();
   }
@@ -121,10 +120,10 @@ test('500 changes and log lines at once', () => withServer({}, async s => {
   await sleep(5000);
   const [{ n }] = await s.sql("SELECT count(*) n FROM logs WHERE category = 'busy' AND script = 'onyx_test'");
   assert.equal(n, 500);
-  const [row] = await s.sql(`SELECT data FROM players WHERE id = ${ann.id}`);
+  const [row] = await s.sql(`SELECT data FROM characters WHERE player = ${ann.id}`);
   assert.equal(JSON.parse(row.data).busy.v, 500);
   await s.run('onyx status', /ready, 1 players, 0 loading, everything saved/);
-  await s.run('onyx logs 3', /\[busy\] Ann: line 500/);
+  await s.run('onyx logs 3', /\[busy\] Ann \(Ann Tester\): line 500/);
   await s.run('onyx player 1', /busy = 500 \(all, saved\)/);
 }));
 
@@ -149,12 +148,12 @@ test('the example counts visits', () => withServer({}, async s => {
   await sleep(500);
   await s.join('Ann');
   await sleep(4000);
-  const [row] = await s.sql('SELECT data FROM players');
+  const [row] = await s.sql('SELECT data FROM characters');
   assert.equal(JSON.parse(row.data)['example.visits'].v, 1);
 }));
 
 test('the copies of the SDK are the same', () => {
   const read = f => readFileSync(join(root, 'resources', f), 'utf8');
-  for (const name of ['onyx_example', 'onyx_admin']) assert.equal(read(`${name}/onyx.luau`), read('onyx/sdk/onyx.luau'));
+  for (const name of ['onyx_example', 'onyx_admin', 'onyx_characters']) assert.equal(read(`${name}/onyx.luau`), read('onyx/sdk/onyx.luau'));
 });
 });

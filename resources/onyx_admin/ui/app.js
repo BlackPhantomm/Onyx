@@ -160,10 +160,10 @@
   /* ------------------------------------------------------- the players */
   function roster() {
     const all = arr(data.players), words = form.find.trim().toLowerCase().replace(/^#/, '');
-    const seen = all.filter((p) => !words || p.name.toLowerCase().includes(words) || String(p.id) === words);
+    const seen = all.filter((p) => !words || `${p.name} / ${p.character || ''}`.toLowerCase().includes(words) || String(p.id) === words);
     $('#count').textContent = all.length === 1 ? '1 player' : all.length + ' players';
     const rows = seen.map((p) => ['p' + p.id, [p, p.id === chosen, data.me], () => {
-      const under = [p.rank && (p.rank + (p.duty ? ', on duty' : '')), p.job && p.job.label].filter(Boolean).join(' · ');
+      const under = [p.rank && (p.rank + (p.duty ? ', on duty' : '')), p.choosing ? 'Picking a character' : p.character, p.job && p.job.label].filter(Boolean).join(' · ');
       const b = button('p' + (p.id === chosen ? ' on' : ''), () => { pick(p.id); },
         el('span', 'no', '#' + p.id),
         el('span', 'who', el('b', '', p.name + (p.id === data.me ? ' (you)' : '')), el('em', p.rank ? 'staff' : '', under || 'Player')),
@@ -215,7 +215,7 @@
 
   function face(p) {
     const tags = [p.frozen && 'held still', p.godmode && 'god mode', p.invisible && 'invisible'].filter(Boolean);
-    const where = ['#' + p.id, p.car === 'driver' ? 'driving' : p.car ? 'in a car' : 'on foot', p.zone ? 'zone ' + p.zone : null].filter(Boolean).join(' · ');
+    const where = ['#' + p.id, p.choosing ? 'picking a character' : p.character && 'plays ' + p.character, p.choosing ? null : p.car === 'driver' ? 'driving' : p.car ? 'in a car' : 'on foot', p.zone && !p.choosing ? 'zone ' + p.zone : null].filter(Boolean).join(' · ');
     const facts = el('div', 'facts');
     if (p.job) facts.append(el('div', '', el('b', '', p.job.label), el('small', '', p.job.gradeLabel)));
     if (p.money) facts.append(el('div', '', el('b', '', dollars(Object.values(p.money).reduce((a, b) => a + b, 0))), el('small', '', 'In all')));
@@ -344,13 +344,13 @@
   function line(l, short) {
     const t = new Date(l.at * 1000);
     return el('div', 'line ' + (short ? 'one ' : '') + (TINT[l.category] || ''), el('time', '', two(t.getHours()) + ':' + two(t.getMinutes())), el('u', '', l.category),
-      el('p', '', l.name && !String(l.text).startsWith(l.name) && el('b', '', l.name + ' '), l.text));
+      el('p', '', l.name && !String(l.text).startsWith(l.name) && el('b', '', l.name + (l.character ? ` (${l.character}) ` : ' ')), l.text));
   }
   function log() {
     const all = arr(data.log), kinds = [...new Set(all.map((l) => l.category))].sort();
     if (!kinds.includes(form.kind)) form.kind = '';
     const words = form.words.trim().toLowerCase();
-    const seen = all.filter((l) => (!form.kind || l.category === form.kind) && (!words || `${l.name || ''} ${l.text} ${l.script}`.toLowerCase().includes(words)));
+    const seen = all.filter((l) => (!form.kind || l.category === form.kind) && (!words || `${l.name || ''} ${l.character || ''} ${l.text} ${l.script}`.toLowerCase().includes(words)));
     return [
       ['bar', [kinds, form.kind], () => { const f = input('words', 'Find in the log', { change: draw }); f.style.flex = '1'; const b = el('div', 'btns', f, el('div', 'chips', ...['', ...kinds].map((k) => button('chip' + (k === form.kind ? ' on' : ''), () => { form.kind = k; draw(); }, k ? upper(k) : 'All')))); b.style.alignItems = 'center'; return b; }],
       ['lines', seen, () => { const e = scroll(el('div', 'lines fill', ...(seen.length ? seen.map((l) => line(l)) : [none(all.length ? 'Nothing fits that.' : 'Nothing happened yet.')])), 'log'); return e; }],

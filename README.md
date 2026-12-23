@@ -14,7 +14,8 @@ bots. It hasn't been tested in the game yet, and there is no release date.
 
 | Resource | |
 |---|---|
-| `resources/onyx` | The core: players, money, jobs, staff ranks, shared data and the log |
+| `resources/onyx` | The core: players, characters, money, jobs, staff ranks, shared data and the log |
+| `resources/onyx_characters` | The screen where players pick or make their character |
 | `resources/onyx_admin` | The admin menu |
 | `resources/onyx_cars` | Car lists in sections: police, EMS, trucking, custom |
 | `resources/onyx_example` | A small script to copy. It doesn't start by itself |
@@ -24,8 +25,8 @@ Items, doors and the settings panel aren't built yet.
 ## Try it
 
 1. Copy the folders in `resources/` into your server's `resources/`.
-2. In the server console: `refresh`, then `start onyx`, `start onyx_cars` and
-   `start onyx_admin`.
+2. In the server console: `refresh`, then `start onyx`, `start onyx_characters`,
+   `start onyx_cars` and `start onyx_admin`.
 3. Settings are in `onyx/config/`, the jobs in `onyx/jobs/`, one file for each
    section. After a change: `restart onyx`.
 
@@ -43,6 +44,24 @@ it, but can't change them yet.
 
 Writing a script? Everything is in [docs/api.md](docs/api.md). How it is tested
 is in [docs/testing.md](docs/testing.md).
+
+## Characters
+
+![Picking a character](docs/onyx-characters.jpg)
+
+Each player has 3 characters and picks one when they join. Money, the job and what
+scripts save belong to the character. Staff ranks and bans belong to the player.
+
+- How many, how old they can be and whether players may delete one is in
+  `onyx/config/characters.luau`. You can also turn characters off there.
+- `/characters` goes back to the screen, on foot and after a minute of playing.
+- What players had before there were characters goes to the first one they make.
+- A deleted character is only put away. `/onyx restore <number>` brings it back, and
+  the number is in `/onyx logs`.
+- The start money is for a player's first 3 only, so deleting and making a new one
+  doesn't pay.
+
+With XEL on the server, XEL has the characters and this screen stays away.
 
 ## The admin menu
 

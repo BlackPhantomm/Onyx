@@ -8,6 +8,7 @@ function tries.change()
         { p:AddMoney("cash", 5) }, { p:RemoveMoney("cash", 5) }, { p:SetMoney("cash", 5) },
         { p:MoveMoney("bank", "cash", 5) }, { p:TransferMoney(p, "cash", 5) },
         { p:SetJob("police", 4) }, { p:SetDuty(true) },
+        { Onyx.LeaveCharacter(p.source) }, { Onyx.PickCharacter(p.source, p.character.id) }, { Onyx.DeleteCharacter(p.source, p.character.id) },
         -- Giving the name of a script that is allowed.
         { call("onyx", "AddMoney", p.source, "cash", 5, "gift", "onyx_test") },
     } do

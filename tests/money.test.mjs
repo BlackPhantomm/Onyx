@@ -87,7 +87,7 @@ test('a server killed in the middle of trades makes or loses no money', async ()
       await s.step('trade', 'Ann', 'Bob');
       await sleep(300 + Math.random() * 400);
       await s.kill();
-      const rows = (await s.sql('SELECT data FROM players')).map(r => JSON.parse(r.data).money.v);
+      const rows = (await s.sql('SELECT data FROM characters')).map(r => JSON.parse(r.data).money.v);
       const total = rows.reduce((n, m) => n + m.cash + m.bank, 0);
       assert.equal(total, 6000, `round ${round}`);
       seen.add(JSON.stringify(rows));
@@ -110,7 +110,7 @@ test('more players than fit in one statement are saved together', () => withServ
   for (const name of names) await s.join(name);
   for (const name of names) await s.step('quick', name, name);
   await sleep(3500);
-  const rows = await s.sql('SELECT name, data FROM players');
+  const rows = await s.sql('SELECT first_name AS name, data FROM characters');
   assert.deepEqual(rows.map(r => [r.name, JSON.parse(r.data).quick?.v]), names.map(n => [n, n]));
 }));
 

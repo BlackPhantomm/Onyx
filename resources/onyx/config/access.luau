@@ -1,4 +1,5 @@
--- Which scripts may change money and jobs. Reading is open to every script.
+-- Which scripts may change money and jobs, and pick, make and delete characters for
+-- players. Reading is open to every script.
 --
 -- A script that tries without being allowed is refused, and Onyx tells you what
 -- to type to allow it:
@@ -17,5 +18,7 @@ Config.access = {
     scripts = {
         -- The admin menu: staff who may, change money and jobs with it.
         onyx_admin = { money = true, jobs = true },
+        -- The screen where players pick their character.
+        onyx_characters = { characters = true },
     },
 }

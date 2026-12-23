@@ -6,7 +6,7 @@ on("onyx:log", function(line)
     if type(line) ~= "table" then
         return
     end
-    table.insert(lines, 1, { at = line.at, category = line.category, script = line.script, name = line.name, text = line.text })
+    table.insert(lines, 1, { at = line.at, category = line.category, script = line.script, name = line.name, character = line.character, text = line.text })
     lines[MOST + 1] = nil
 end)
 
@@ -25,7 +25,7 @@ local function readLog()
         end
         for _, row in rows do
             if #kept < MOST then
-                table.insert(kept, { at = row.at, category = row.category, script = row.script, name = row.name, text = row.text })
+                table.insert(kept, { at = row.at, category = row.category, script = row.script, name = row.name, character = row.character, text = row.text })
             end
         end
         lines = kept
@@ -35,14 +35,18 @@ on("resource_started", readLog)
 
 local function playerList(source)
     local money, jobs = Admin.can(source, "money"), Admin.can(source, "job")
+    local choosing = Onyx.GetChoosing()
     local list = {}
     for _, p in players() do
+        local loaded = Onyx.GetPlayer(p.id)
         local state = Admin.states[p.id] or {}
         local _, rank = Admin.rank(p.id)
         local entry = {
             id = p.id, name = Admin.clean(p.name, 48), rank = rank, duty = state.duty == true,
             frozen = state.frozen == true, godmode = state.godmode == true, invisible = state.invisible == true,
             zone = p.zone, car = type(p.car) == "table" and (p.car.driver and "driver" or "rider") or nil,
+            character = loaded and loaded.character and loaded.character.name or nil,
+            choosing = table.find(choosing, p.id) ~= nil,
             above = p.id ~= source and Admin.level(p.id) >= Admin.level(source),
         }
         if money then

@@ -13,7 +13,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const luau = process.env.LUAU || 'luau';
 const missing = spawnSync(luau, ['--help']).error ? 'no luau program, see the top of tests/client.test.mjs' : false;
 
-for (const [name, client] of [['client_admin', 'onyx_admin']]) {
+for (const [name, client] of [['client_admin', 'onyx_admin'], ['client_characters', 'onyx_characters']]) {
   test(`${client}/client.luau`, { skip: missing }, () => {
     const dir = mkdtempSync(join(tmpdir(), 'onyxclient-'));
     try {

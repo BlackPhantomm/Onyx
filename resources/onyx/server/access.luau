@@ -1,6 +1,7 @@
 -- Which script may change what. FasterMP says which script is calling, so a
 -- script can't give another one's name.
-Access = { rights = { "money", "jobs" } }
+Access = { rights = { "money", "jobs", "characters" } }
+local WHAT = { money = "change money", jobs = "change jobs", characters = "pick and make characters for players" }
 
 local KEY = "access"   -- among the globals: { [script] = { money = true } }
 local told = {}
@@ -21,7 +22,7 @@ function Access.check()
         end
         for right, allowed in rights do
             if not known(right) or type(allowed) ~= "boolean" then
-                error(`config/access.luau: {script} has "{right}", but only money and jobs exist, with true or false`)
+                error(`config/access.luau: {script} has "{right}", but only money, jobs and characters exist, with true or false`)
             end
         end
     end
@@ -67,7 +68,7 @@ function Access.set(script, right, allowed)
     return true
 end
 
--- Every script somebody decided about, or that asked: { name, money, jobs }.
+-- Every script somebody decided about, or that asked: { name, money, jobs, characters }.
 function Access.list()
     local names = {}
     for script in Config.access.scripts do
@@ -81,7 +82,11 @@ function Access.list()
     end
     local list = {}
     for script in names do
-        table.insert(list, { name = script, money = (Access.get(script, "money")), jobs = (Access.get(script, "jobs")) })
+        local entry = { name = script }
+        for _, right in Access.rights do
+            entry[right] = (Access.get(script, right))
+        end
+        table.insert(list, entry)
     end
     table.sort(list, function(a, b)
         return a.name < b.name
@@ -97,7 +102,7 @@ function Access.allows(script, right)
     local ask = `{script or "unknown"} {right}`
     if not told[ask] then
         told[ask] = true
-        local what = right == "money" and "change money" or "change jobs"
+        local what = WHAT[right] or right
         Core.say(`"{script}" wants to {what} and may not. To allow it, type: onyx allow {ask}`)
         Log.add("access", `may not {what}`, { script = script })
         for source in Players.bySource do

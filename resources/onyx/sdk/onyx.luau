@@ -19,8 +19,8 @@ if SERVER then
         return setmetatable(snapshot, Player)
     end
 
-    -- player.source, player.id, player.name, player.rank and player.saved are
-    -- as they were when you asked for the player.
+    -- player.source, player.id, player.name, player.rank, player.saved and
+    -- player.character are as they were when you asked for the player.
     function Player:Get(key)
         return ask("GetData", self.source, key)
     end
@@ -114,6 +114,15 @@ if SERVER then
         return wrap(snapshot)
     end
 
+    -- Whoever plays this character now.
+    function Onyx.GetPlayerByCharacter(id)
+        local snapshot, why = ask("GetPlayerByCharacter", id)
+        if not snapshot then
+            return nil, why
+        end
+        return wrap(snapshot)
+    end
+
     function Onyx.GetPlayers()
         local list = ask("GetPlayers") or {}
         for _, snapshot in list do
@@ -135,8 +144,8 @@ if SERVER then
         return list
     end
 
-    -- May this script change "money" or "jobs"? Ask when your script starts: if
-    -- not, whoever runs the server is told how to allow it.
+    -- May this script change "money" or "jobs", or pick "characters"? Ask when your
+    -- script starts: if not, whoever runs the server is told how to allow it.
     function Onyx.IsAllowed(right)
         return ask("IsAllowed", right) == true
     end
@@ -164,6 +173,50 @@ if SERVER then
     -- fn(lines) a moment later, the newest line first, or fn(nil, why).
     function Onyx.GetLogs(count, fn)
         return ask("GetLogs", count, fn)
+    end
+
+    -- For a script that shows the choice of a character, such as onyx_characters.
+    -- fn(source) for everybody who has to pick one, maybe more than once. Any
+    -- script can send such an event, so look at Onyx.GetChoosing before you act.
+    function Onyx.OnChoosing(fn)
+        on("onyx:choosing", fn)
+        on("resource_started", function()
+            for _, source in Onyx.GetChoosing() do
+                fn(source)
+            end
+        end)
+    end
+
+    function Onyx.GetChoosing()
+        return ask("GetChoosing") or {}
+    end
+
+    function Onyx.GetCharacters(source)
+        return ask("GetCharacters", source)
+    end
+
+    function Onyx.GetCharacterRules()
+        return ask("GetCharacterRules")
+    end
+
+    -- These give true when it is under way, or nil and why. fn hears the end of it.
+    -- info: { first, last, birth = "1990-01-31", slot }. fn(character) or fn(nil, why).
+    function Onyx.CreateCharacter(source, info, fn)
+        return ask("CreateCharacter", source, info, fn)
+    end
+
+    -- fn(true) or fn(nil, why). Then OnPlayerLoaded comes, as for everybody.
+    function Onyx.PickCharacter(source, id, fn)
+        return ask("PickCharacter", source, id, fn)
+    end
+
+    function Onyx.DeleteCharacter(source, id, fn)
+        return ask("DeleteCharacter", source, id, fn)
+    end
+
+    -- Back to the choice. OnPlayerLeft comes, with the reason "character".
+    function Onyx.LeaveCharacter(source)
+        return ask("LeaveCharacter", source)
     end
 
     function Onyx.GetGlobal(key)

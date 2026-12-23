@@ -1,0 +1,337 @@
+-- Onyx for script authors. Copy this file into your resource, never edit it, and
+-- list it first in server_scripts, client_scripts, or both:
+--
+--   server_scripts = ["onyx.luau", "server.luau"]
+--
+-- docs/api.md in the Onyx repo explains every function.
+-- Created by BlckPhantom
+Onyx = {}
+
+if SERVER then
+    local function ask(name, ...)
+        return call("onyx", name, ...)
+    end
+
+    local Player = {}
+    Player.__index = Player
+
+    local function wrap(snapshot)
+        return setmetatable(snapshot, Player)
+    end
+
+    -- player.source, player.id, player.name, player.rank, player.saved and
+    -- player.character are as they were when you asked for the player.
+    function Player:Get(key)
+        return ask("GetData", self.source, key)
+    end
+
+    -- options: { sync = "server" | "owner" | "all", save = true | false }
+    function Player:Set(key, value, options)
+        return ask("SetData", self.source, key, value, options)
+    end
+
+    -- options: the same, and min, max. Gives the new number.
+    function Player:Add(key, amount, options)
+        return ask("AddData", self.source, key, amount, options)
+    end
+
+    -- Without an account: all of them, such as { cash = 500, bank = 2500 }.
+    function Player:GetMoney(account)
+        return ask("GetMoney", self.source, account)
+    end
+
+    -- These give what is in the account afterwards, or nil and why. Nothing is
+    -- taken when there isn't enough.
+    function Player:AddMoney(account, amount, reason)
+        return ask("AddMoney", self.source, account, amount, reason)
+    end
+
+    function Player:RemoveMoney(account, amount, reason)
+        return ask("RemoveMoney", self.source, account, amount, reason)
+    end
+
+    function Player:SetMoney(account, amount, reason)
+        return ask("SetMoney", self.source, account, amount, reason)
+    end
+
+    -- Between two accounts of this player.
+    function Player:MoveMoney(from, to, amount, reason)
+        return ask("MoveMoney", self.source, from, to, amount, reason)
+    end
+
+    -- To another player: a player, or their source.
+    function Player:TransferMoney(other, account, amount, reason)
+        local to = if type(other) == "table" then other.source else other
+        return ask("TransferMoney", self.source, to, account, amount, reason)
+    end
+
+    function Player:GetJob()
+        return ask("GetJob", self.source)
+    end
+
+    -- With a grade: that grade or higher. With onDuty true: only while on duty.
+    function Player:HasJob(name, grade, onDuty)
+        return ask("HasJob", self.source, name, grade, onDuty) == true
+    end
+
+    function Player:SetJob(name, grade)
+        return ask("SetJob", self.source, name, grade)
+    end
+
+    function Player:SetDuty(onDuty)
+        return ask("SetDuty", self.source, onDuty)
+    end
+
+    function Player:IsStaff(rank)
+        return ask("IsStaff", self.source, rank) == true
+    end
+
+    function Player:Log(category, text, data)
+        return Onyx.Log(category, text, self.source, data)
+    end
+
+    function Player:Notify(text)
+        notice(self.source, text)
+    end
+
+    function Onyx.IsReady()
+        return ask("IsReady") == true
+    end
+
+    function Onyx.GetPlayer(source)
+        local snapshot, why = ask("GetPlayer", source)
+        if not snapshot then
+            return nil, why
+        end
+        return wrap(snapshot)
+    end
+
+    function Onyx.GetPlayerById(id)
+        local snapshot, why = ask("GetPlayerById", id)
+        if not snapshot then
+            return nil, why
+        end
+        return wrap(snapshot)
+    end
+
+    -- Whoever plays this character now.
+    function Onyx.GetPlayerByCharacter(id)
+        local snapshot, why = ask("GetPlayerByCharacter", id)
+        if not snapshot then
+            return nil, why
+        end
+        return wrap(snapshot)
+    end
+
+    function Onyx.GetPlayers()
+        local list = ask("GetPlayers") or {}
+        for _, snapshot in list do
+            wrap(snapshot)
+        end
+        return list
+    end
+
+    -- Every job there is, from Onyx's jobs/ folder.
+    function Onyx.GetJobs()
+        return ask("GetJobs") or {}
+    end
+
+    function Onyx.GetPlayersByJob(name, onDuty)
+        local list = ask("GetPlayersByJob", name, onDuty) or {}
+        for _, snapshot in list do
+            wrap(snapshot)
+        end
+        return list
+    end
+
+    -- May this script change "money" or "jobs", or pick "characters"? Ask when your
+    -- script starts: if not, whoever runs the server is told how to allow it.
+    function Onyx.IsAllowed(right)
+        return ask("IsAllowed", right) == true
+    end
+
+    -- fn(source, account, now, change, reason)
+    function Onyx.OnMoneyChanged(fn)
+        on("onyx:moneyChanged", fn)
+    end
+
+    -- fn(source, job, before), also when they go on or off duty.
+    function Onyx.OnJobChanged(fn)
+        on("onyx:jobChanged", fn)
+    end
+
+    -- Works for the console too, which is source 0.
+    function Onyx.IsStaff(source, rank)
+        return ask("IsStaff", source, rank) == true
+    end
+
+    -- Every rank, the lowest first: { { name, label }, ... }
+    function Onyx.GetRanks()
+        return ask("GetRanks") or {}
+    end
+
+    -- fn(lines) a moment later, the newest line first, or fn(nil, why).
+    function Onyx.GetLogs(count, fn)
+        return ask("GetLogs", count, fn)
+    end
+
+    -- For a script that shows the choice of a character, such as onyx_characters.
+    -- fn(source) for everybody who has to pick one, maybe more than once. Any
+    -- script can send such an event, so look at Onyx.GetChoosing before you act.
+    function Onyx.OnChoosing(fn)
+        on("onyx:choosing", fn)
+        on("resource_started", function()
+            for _, source in Onyx.GetChoosing() do
+                fn(source)
+            end
+        end)
+    end
+
+    function Onyx.GetChoosing()
+        return ask("GetChoosing") or {}
+    end
+
+    function Onyx.GetCharacters(source)
+        return ask("GetCharacters", source)
+    end
+
+    function Onyx.GetCharacterRules()
+        return ask("GetCharacterRules")
+    end
+
+    -- These give true when it is under way, or nil and why. fn hears the end of it.
+    -- info: { first, last, birth = "1990-01-31", slot }. fn(character) or fn(nil, why).
+    function Onyx.CreateCharacter(source, info, fn)
+        return ask("CreateCharacter", source, info, fn)
+    end
+
+    -- fn(true) or fn(nil, why). Then OnPlayerLoaded comes, as for everybody.
+    function Onyx.PickCharacter(source, id, fn)
+        return ask("PickCharacter", source, id, fn)
+    end
+
+    function Onyx.DeleteCharacter(source, id, fn)
+        return ask("DeleteCharacter", source, id, fn)
+    end
+
+    -- Back to the choice. OnPlayerLeft comes, with the reason "character".
+    function Onyx.LeaveCharacter(source)
+        return ask("LeaveCharacter", source)
+    end
+
+    function Onyx.GetGlobal(key)
+        return ask("GetGlobal", key)
+    end
+
+    function Onyx.SetGlobal(key, value, options)
+        return ask("SetGlobal", key, value, options)
+    end
+
+    function Onyx.Log(category, text, source, data)
+        return ask("Log", category, text, { source = source, data = data })
+    end
+
+    -- fn(player, isJoin), once for each visit of each player. Players who are
+    -- already here when your script starts come too, with isJoin false.
+    local loadedHandlers, seen = {}, {}
+
+    local function loaded(snapshot, isJoin)
+        if seen[snapshot.source] then
+            return
+        end
+        seen[snapshot.source] = true
+        for _, fn in loadedHandlers do
+            fn(wrap(table.clone(snapshot)), isJoin)
+        end
+    end
+
+    function Onyx.OnPlayerLoaded(fn)
+        table.insert(loadedHandlers, fn)
+    end
+
+    on("onyx:playerLoaded", function(_, snapshot, isJoin)
+        loaded(snapshot, isJoin)
+    end)
+    on("onyx:playerLeft", function(source)
+        seen[source] = nil
+    end)
+    -- Onyx itself was restarted.
+    on("onyx:ready", function()
+        seen = {}
+    end)
+    on("resource_started", function()
+        for _, snapshot in ask("GetPlayers") or {} do
+            loaded(snapshot, false)
+        end
+    end)
+
+    -- fn(player, reason). Their data can't be changed any more.
+    function Onyx.OnPlayerLeft(fn)
+        on("onyx:playerLeft", function(_, snapshot, reason)
+            fn(snapshot, reason)
+        end)
+    end
+
+    -- fn(player), when someone's connection dropped and they are back. It is the
+    -- same visit: OnPlayerLoaded and OnPlayerLeft aren't called for it.
+    function Onyx.OnPlayerReturned(fn)
+        on("onyx:playerReturned", function(_, snapshot)
+            fn(wrap(snapshot))
+        end)
+    end
+
+    -- fn(source, key, value, before)
+    function Onyx.OnDataChanged(fn)
+        on("onyx:dataChanged", fn)
+    end
+
+    -- fn(key, value, before)
+    function Onyx.OnGlobalChanged(fn)
+        on("onyx:globalChanged", fn)
+    end
+end
+
+if CLIENT then
+    local PREFIX = "onyx:"
+
+    -- A value of this player, or of another one (only what is synced to "all").
+    function Onyx.Get(key, source)
+        local id = source
+        if not id then
+            local mine = me()
+            id = mine and mine.id
+        end
+        return id and player_data.get(id, PREFIX .. key)
+    end
+
+    function Onyx.GetGlobal(key)
+        return player_data.get(0, PREFIX .. key)
+    end
+
+    local function listen(wanted, fn)
+        on("player_data", function(id, name, value)
+            if string.sub(name, 1, #PREFIX) == PREFIX then
+                wanted(fn, id, string.sub(name, #PREFIX + 1), value)
+            end
+        end)
+    end
+
+    -- fn(key, value), for this player's own values.
+    function Onyx.OnChange(fn)
+        listen(function(f, id, key, value)
+            local mine = me()
+            if mine and id == mine.id then
+                f(key, value)
+            end
+        end, fn)
+    end
+
+    -- fn(key, value)
+    function Onyx.OnGlobalChange(fn)
+        listen(function(f, id, key, value)
+            if id == 0 then
+                f(key, value)
+            end
+        end, fn)
+    end
+end

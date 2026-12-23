@@ -25,13 +25,13 @@ const JOBS = [['unemployed', 'Unemployed', grades('None')], ['police', 'Police',
 const job = (n, g, onDuty = true) => { const j = JOBS.find((x) => x.name === n); return { name: n, label: j.label, grade: g, gradeLabel: j.grades[g].label, onDuty }; };
 const person = (id, name, more) => ({ id, name, duty: false, frozen: false, godmode: false, invisible: false, zone: 0, above: false, money: { bank: 2500, cash: 500 }, job: job('unemployed', 0), ...more });
 const PLAYERS = [
-  person(1, 'BlckPhantom', { rank: 'Founder', duty: true, money: { cash: 1240, bank: 88200 } }), person(2, 'Nova', { rank: 'Moderator', duty: true, job: job('ems', 2) }),
-  person(4, 'Marcus Vale', { job: job('police', 2), car: 'driver', money: { cash: 860, bank: 14350 } }), person(5, 'Jaxon', { car: 'rider' }), person(7, 'Riley', { frozen: true, job: job('taxi', 0) }),
-  person(8, 'Dez', { job: job('trucker', 1), car: 'driver' }), person(11, 'Kiara', { rank: 'Helper' }), person(12, 'Tommy Two Times'), person(15, 'Mateo', { godmode: true }), person(16, 'Lena', { job: job('police', 0) }), person(19, 'Smokey'), person(23, 'Ace', { car: 'driver' }),
+  person(1, 'BlckPhantom', { rank: 'Founder', duty: true, money: { cash: 1240, bank: 88200 } }), person(2, 'Nova', { rank: 'Moderator', duty: true, character: 'Elena Duarte', job: job('ems', 2) }),
+  person(4, 'Marcus', { character: 'Marcus Vale', job: job('police', 2), car: 'driver', money: { cash: 860, bank: 14350 } }), person(5, 'Jaxon', { car: 'rider', character: 'Jax Moreno' }), person(7, 'Riley', { character: 'Riley Brandt', frozen: true, job: job('taxi', 0) }),
+  person(8, 'Dez', { character: 'Dez Whitlock', job: job('trucker', 1), car: 'driver' }), person(11, 'Kiara', { rank: 'Helper' }), person(12, 'Tommy Two Times', { choosing: true, zone: 900012, money: undefined, job: undefined }), person(15, 'Mateo', { godmode: true }), person(16, 'Lena', { character: 'Lena Ortiz', job: job('police', 0) }), person(19, 'Smokey'), person(23, 'Ace', { car: 'driver' }),
 ];
-const LOG = [[12, 'admin', 'Nova', 'Nova (Moderator): heal Riley: Asked Riley\'s game to heal them.'], [48, 'money', 'Marcus Vale', '+$350 bank, now $14,350: pay: Police, Sergeant'], [95, 'jobs', 'Lena', 'is now Police, Cadet (was Unemployed, None)'],
+const LOG = [[12, 'admin', 'Nova', 'Nova (Moderator): heal Riley: Asked Riley\'s game to heal them.'], [48, 'money', 'Marcus/Marcus Vale', '+$350 bank, now $14,350: pay: Police, Sergeant'], [95, 'jobs', 'Lena', 'is now Police, Cadet (was Unemployed, None)'],
   [140, 'admin', 'BlckPhantom', 'BlckPhantom (Founder): world weather rain: Set weather to rain.'], [310, 'money', 'Dez', '-$60 cash, now $440: Fuel'], [420, 'access', null, 'my_shop may now change money, says the console'], [600, 'admin', 'Nova', 'Nova (Moderator): kick Rob (Rude in chat): Rob was kicked.'], [900, 'jobs', 'Dez', 'on duty as Trucker']]
-  .map(([ago, category, name, text]) => ({ at: NOW - ago, category, name, text, script: 'onyx' }));
+  .map(([ago, category, name, text]) => ({ at: NOW - ago, category, name: name && name.split('/')[0], character: name && name.split('/')[1], text, script: 'onyx' }));
 const car = (name, label) => ({ name, label });
 const LISTS = {
   cars: [{ label: 'Police', cars: [car('policestanier', 'Police Stanier'), car('policebuffalo', 'Police Buffalo'), car('policegranger', 'Police Granger'), car('policeriot', 'Police Riot')] }, { label: 'EMS', cars: [car('ambulance', 'Ambulance'), car('firetruck', 'Fire Truck')] }, { label: 'Custom', cars: {} }],
@@ -60,6 +60,7 @@ function backdrop() {
 
 async function withPage({ data = {}, size = [1600, 900], scale = 1 } = {}, fn) {
   const p = await browser.newPage({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale }), errors = [];
+  p.setDefaultTimeout(5000);
   p.on('pageerror', (e) => errors.push(e.message));
   await p.addInitScript(() => { window.sent = []; window.fetch = async (to, o) => { window.sent.push([to, JSON.parse(o.body)]); return new Response('{}'); }; });
   await p.addInitScript(backdrop);
@@ -134,6 +135,14 @@ test('new data never takes the place, the words or the click', () => withPage({ 
   const at = await p.locator('.tile:has-text("Heal")').boundingBox(); await p.mouse.move(at.x + 20, at.y + 20); await p.mouse.down(); await p.tell({ type: 'data', data: p.now }); await p.mouse.up(); assert.deepEqual(await p.sent(), [['heal', { target: 4 }]]);
   await p.tell({ type: 'data', data: { ...next, players: next.players.filter((x) => x.id !== 4) } }); assert.equal(await p.locator('text=Left the server').count(), 1); assert.equal(await p.locator('#main .tile:not(:disabled)').count(), 0);
   await p.fill('#find', '#77'); assert.equal(await p.locator('#roster .p').count(), 1); await p.fill('#find', 'zzz'); assert.equal(await p.locator('#roster .none').count(), 1);
+}));
+
+test('who plays whom, in the list, on the card and in the log', () => withPage({}, async (p) => {
+  await p.fill('#find', 'moreno'); assert.match(await p.innerText('#roster .p'), /Jaxon\s+Jax Moreno/);
+  await p.click('#p5'); assert.match(await p.innerText('#main .card'), /#5 · plays Jax Moreno · in a car/);
+  await p.fill('#find', 'tommy'); assert.match(await p.innerText('#roster .p'), /Picking a character/);
+  await p.click('#p12'); assert.match(await p.innerText('#main .card'), /#12 · picking a character$/m);
+  await p.tab('Log'); assert.match(await p.innerText('#main .lines'), /Marcus \(Marcus Vale\) \+\$350/);
 }));
 
 test('keys, and a name full of code stays a name', () => withPage({ data: { players: [person(1, 'Me'), person(2, '<img src=x onerror=alert(1)>')], bans: {}, recent: {}, log: {} } }, async (p) => {

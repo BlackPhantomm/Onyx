@@ -24,14 +24,14 @@ export class Server {
     this.bots = [];
     const to = join(this.dir, 'resources');
     mkdirSync(to);
-    for (const name of ['onyx', 'onyx_cars', 'onyx_example', 'onyx_admin']) cpSync(join(root, 'resources', name), join(to, name), { recursive: true });
+    for (const name of ['onyx', 'onyx_cars', 'onyx_example', 'onyx_admin', 'onyx_characters']) cpSync(join(root, 'resources', name), join(to, name), { recursive: true });
     for (const name of ['onyx_test', 'onyx_fivem']) cpSync(join(here, 'resources', name), join(to, name), { recursive: true });
     cpSync(join(root, 'resources/onyx/sdk/onyx.luau'), join(to, 'onyx_test/onyx.luau'));
     for (const [from, name] of extra) cpSync(from, join(to, name), { recursive: true });
     writeFileSync(join(this.dir, 'server.toml'), '');
     // The scripts of the tests may do everything, unless a test says otherwise.
     appendFileSync(join(to, 'onyx/config/access.luau'),
-      '\nConfig.access.scripts = { onyx_test = { money = true, jobs = true }, onyx_fivem = { money = true }, onyx_admin = { money = true, jobs = true } }\n');
+      '\nConfig.access.scripts = { onyx_test = { money = true, jobs = true, characters = true }, onyx_fivem = { money = true }, onyx_admin = { money = true, jobs = true }, onyx_characters = { characters = true } }\n');
     change?.(to);
   }
   async start() {

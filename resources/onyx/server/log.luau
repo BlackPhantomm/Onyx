@@ -23,12 +23,16 @@ function Log.add(category, text, info)
         extra = json.encode(copy)
     end
 
-    local record = info.source and Players.bySource[info.source]
+    -- Somebody who is still picking a character counts too.
+    local source = info.source
+    local record = source and (Players.bySource[source] or Players.choosing[source] or Players.loading[source])
+    local character = record and record.character
     local line = {
         at = os.time(),
         category = category,
         script = type(info.script) == "string" and string.sub(info.script, 1, 48) or "unknown",
         player = record and record.id or nil,
+        character = character and character.id or nil,
         text = string.sub(text, 1, Core.LIMITS.log_text),
         data = extra,
     }
@@ -50,6 +54,7 @@ function Log.add(category, text, info)
         script = line.script,
         source = record and record.source or nil,
         name = record and record.name or nil,
+        character = character and character.name or nil,
         text = line.text,
         data = info.data,
     })

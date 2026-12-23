@@ -37,6 +37,7 @@ client_scripts = ["onyx.luau", "client.luau"]
 |---|---|---|
 | `Onyx.GetPlayer(source)` | `GetPlayer` | A player |
 | `Onyx.GetPlayerById(id)` | `GetPlayerById` | The same, by Onyx id, if they are here |
+| `Onyx.GetPlayerByCharacter(id)` | `GetPlayerByCharacter` | Whoever plays that character now |
 | `Onyx.GetPlayers()` | `GetPlayers` | A list of everyone loaded |
 | `Onyx.IsReady()` | `IsReady` | true or false |
 | | `GetVersion` | Text such as `"0.1.0"` |
@@ -46,12 +47,53 @@ A player has:
 | Field | |
 |---|---|
 | `source` | Their number for this visit |
-| `id` | Their Onyx id. It stays theirs for good. `nil` for a guest |
-| `name` | |
+| `id` | Their Onyx id. It stays theirs for good, whichever character they play. `nil` for a guest |
+| `character` | Who they play, below. `nil` for a guest, with XEL, or when characters are off |
+| `name` | The player's name, not the character's |
 | `rank` | Their staff rank, or `nil` |
 | `saved` | false for a guest: they have no key, so nothing is kept |
 
 These are as they were when you asked. Ask again after a while.
+
+## Characters
+
+Each player has a few and picks one when they join. A player is loaded once they
+have picked: before that, everything about them gives `nil, "loading"`.
+
+```lua
+player.character = { id = 17, slot = 1, first = "Marcus", last = "Vale",
+  name = "Marcus Vale", birth = "1994-03-12" }
+```
+
+**What belongs to whom.** Data, money and the job belong to the character. If your
+script keeps its own table of who owns what, use `player.character.id`, and
+`player.id` when there is no character. Staff ranks belong to the player.
+
+**Switching.** When someone goes back to pick another one, `OnPlayerLeft` comes with
+the reason `"character"`, then `OnPlayerLoaded` for the new one. A script that puts
+things away in the first and hands them out in the second needs nothing more.
+
+In the player's own game, `Onyx.Get("character")` has the same.
+
+### Your own screen
+
+`onyx_characters` is the screen that comes with Onyx. Stop it and you can make your
+own with these. The owner has to allow it: `onyx allow my_screen characters`.
+
+| SDK, on the server | Call | Gives |
+|---|---|---|
+| `Onyx.OnChoosing(fn)` | event `onyx:choosing` | `fn(source)`: this player has to pick one now |
+| `Onyx.GetChoosing()` | `GetChoosing` | The sources of all who have to |
+| `Onyx.GetCharacters(source)` | `GetCharacters` | Their characters, also with `created`, `played`, `money` and `job` |
+| `Onyx.GetCharacterRules()` | `GetCharacterRules` | `on`, `slots`, `youngest`, `oldest`, `canDelete` |
+| `Onyx.CreateCharacter(source, info, fn?)` | `CreateCharacter` | true. `info`: `first`, `last`, `birth`, `slot?` |
+| `Onyx.PickCharacter(source, id, fn?)` | `PickCharacter` | true, then `OnPlayerLoaded` comes |
+| `Onyx.DeleteCharacter(source, id, fn?)` | `DeleteCharacter` | true |
+| `Onyx.LeaveCharacter(source)` | `LeaveCharacter` | true, and they choose again |
+
+The database takes a moment, so `true` means that it is under way. `fn` hears how it
+went: the new character or `true`, or `nil` and why. Onyx checks names, dates, slots
+and whose character it is, so you can pass on what a game sends.
 
 ## Data
 
@@ -100,7 +142,7 @@ on("resource_started", function() Onyx.IsAllowed("money") end)
 
 | SDK, on the server | Call | Gives |
 |---|---|---|
-| `Onyx.IsAllowed(right)` | `IsAllowed, right` | true or false, for `"money"` or `"jobs"` |
+| `Onyx.IsAllowed(right)` | `IsAllowed, right` | true or false, for `"money"`, `"jobs"` or `"characters"` |
 
 FasterMP tells Onyx which script is calling. The log has that name, and a script
 can't give another one's.
@@ -197,7 +239,8 @@ because of it.
 | `Onyx.OnGlobalChanged` | `onyx:globalChanged` | `key, value, before` |
 | `Onyx.OnMoneyChanged` | `onyx:moneyChanged` | `source, account, now, change, reason` |
 | `Onyx.OnJobChanged` | `onyx:jobChanged` | `source, job, before`, also for duty |
-| | `onyx:log` | The line: `at, category, script, source, name, text, data` |
+| `Onyx.OnChoosing` | `onyx:choosing` | `source`. It can come more than once |
+| | `onyx:log` | The line: `at, category, script, source, name, character, text, data` |
 | | `onyx:ready` | The version |
 
 `isJoin` is false for players who were already here when your script or Onyx
@@ -228,7 +271,7 @@ player events themselves have the player's `source` in front.
 
 | Reason | |
 |---|---|
-| `loading` | Onyx or the player isn't loaded yet |
+| `loading` | Onyx or the player isn't loaded yet, or they are picking a character |
 | `no_such_player` | |
 | `bad_key` | A key is 1 to 48 letters, digits, `_`, `.` or `-` |
 | `bad_value` | JSON can't hold it |
@@ -238,13 +281,22 @@ player events themselves have the player's `source` in front.
 | `not_a_number` | `Add` on something else, or with something else |
 | `out_of_range` | `Add` would go past `min` or `max` |
 | `not_allowed` | The owner hasn't allowed your script to change this |
-| `no_such_right` | It is `"money"` or `"jobs"` |
-| `reserved` | Onyx's own: `money` and `job` have their own functions |
+| `no_such_right` | It is `"money"`, `"jobs"` or `"characters"` |
+| `reserved` | Onyx's own: `money`, `job` and `character` have their own functions |
 | `bad_amount` | Not a whole number above 0 |
 | `not_enough`, `too_much` | An account holds 0 to 1,000,000,000,000 |
 | `no_such_account`, `same_account`, `same_player` | |
 | `no_such_job`, `no_such_grade` | |
 | `no_duty` | That job has no duty |
+| `no_characters`, `no_character` | A guest, or characters are off, or XEL has them |
+| `not_choosing` | They are playing. `LeaveCharacter` comes first |
+| `bad_name` | A name is 2 to 20 letters, with a space, `'` or `-` between them |
+| `bad_birth`, `bad_age` | Not a day such as `"1990-01-31"`, or too young or too old |
+| `no_free_slot`, `no_such_character` | |
+| `busy` | The last one isn't done yet |
+| `too_many_today` | A player can make 10 a day |
+| `cant_delete` | The owner turned that off |
+| `not_loaded`, `not_saved` | The database couldn't. The console says why |
 | `xel_keeps_it` | XEL is on the server and keeps the money and the jobs |
 | `sync_failed` | FasterMP refused to send it. The value didn't change |
 | `bad_category`, `bad_text` | For the log |

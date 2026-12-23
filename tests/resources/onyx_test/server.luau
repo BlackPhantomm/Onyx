@@ -7,6 +7,28 @@ end)
 on("onyx:log", function(line)
     seen.log = line
 end)
+-- Bots can't click. This picks for them: the first character they have, or a new
+-- one with their name. `t auto off` stops it.
+local auto = true
+local function choose(source)
+    if not auto or not table.find(Onyx.GetChoosing(), source) then
+        return
+    end
+    local list = Onyx.GetCharacters(source)
+    if list[1] then
+        return Onyx.PickCharacter(source, list[1].id)
+    end
+    Onyx.CreateCharacter(source, { first = player(source).name, last = "Tester", birth = "1990-01-31" }, function(c, why)
+        if not c then
+            return print(`FAIL auto: {why}`)
+        end
+        Onyx.PickCharacter(source, c.id)
+    end)
+end
+Onyx.OnChoosing(function(source)
+    print(`CHOOSING {player(source) and player(source).name}`)
+    choose(source)
+end)
 Onyx.OnPlayerLoaded(function(p, isJoin)
     print(`LOADED {p.name} id={p.id} join={isJoin} visits={p:Get("visits")}`)
 end)
@@ -364,6 +386,145 @@ function steps.xelgone(a)
     refuses("loading", byName(a):GetMoney())
     refuses("xel_keeps_it", byName(a):AddMoney("cash", 5))
 end
+
+-- Characters. `c <what> <name> [values]` prints "C <what>: <what came of it>", a
+-- moment later when the database is asked.
+local function sourceOf(name)
+    for _, p in players() do
+        if p.name == name then
+            return p.id
+        end
+    end
+    return -1
+end
+local function who(c)
+    return `{c.name}, slot {c.slot}, {c.birth}`
+end
+local ops = {}
+function ops.auto(_, on)
+    auto = on == "on"
+    return "ok"
+end
+function ops.make(source, first, last, birth, slot, done)
+    return Onyx.CreateCharacter(source, { first = first, last = last, birth = birth, slot = tonumber(slot) }, function(c, why)
+        done(c and who(c) or why)
+    end)
+end
+-- Everything that must be refused at once, and nothing of it made.
+function ops.bad(source)
+    local function why(first, last, birth, more)
+        local info = more or {}
+        info.first, info.last, info.birth = first, last, birth
+        return (select(2, Onyx.CreateCharacter(source, info)))
+    end
+    local ok = "1990-01-31"
+    for _, name in { "", "A", "  A  ", "Ann2", "Ann!", "-Ann", "Ann-", "An--na", "O' Neil", string.rep("a", 21), string.rep("é", 21), "<b>", "Ann\u{202E}", "Аня", 5, {} } do
+        same(why(name, "Vale", ok), "bad_name", tostring(name))
+        same(why("Marcus", name, ok), "bad_name", tostring(name))
+    end
+    for _, birth in { "", "1990-1-31", "31-01-1990", "1990-02-30", "1991-02-29", "1990-13-01", "1990-00-10", "1990-01-00", "x", 5, { 1 } } do
+        same(why("Marcus", "Vale", birth), "bad_birth", tostring(birth))
+    end
+    same(why("Marcus", "Vale", nil), "bad_birth")
+    same(why("Marcus", "Vale", "1800-01-01"), "bad_age")
+    same(why("Marcus", "Vale", os.date("!%Y-01-01")), "bad_age")
+    for _, slot in { 0, 4, 1.5, -1, "1", {} } do
+        same(why("Marcus", "Vale", ok, { slot = slot }), "no_free_slot", tostring(slot))
+    end
+    same(select(2, Onyx.CreateCharacter(source, "x")), "bad_name")
+    for _, id in { 9999, "1", {} } do
+        same(select(2, Onyx.PickCharacter(source, id)), "no_such_character")
+        same(select(2, Onyx.DeleteCharacter(source, id)), "no_such_character")
+    end
+    same(#Onyx.GetCharacters(source), 0, "made one")
+    same(select(2, Onyx.GetPlayer(source)), "loading")
+    same(select(2, Onyx.GetCharacters(9999)), "no_such_player")
+    same(select(2, Onyx.LeaveCharacter(source)), "loading")
+    return "ok"
+end
+-- Two at once: the second one is refused.
+function ops.twice(source, _, _, _, _, done)
+    local second
+    Onyx.CreateCharacter(source, { first = "Jo", last = "One", birth = "1990-01-31" }, function() done(second) end)
+    second = select(2, Onyx.CreateCharacter(source, { first = "Jo", last = "Two", birth = "1990-01-31" }))
+    second ..= " " .. select(2, Onyx.PickCharacter(source, 1))
+    return true
+end
+function ops.list(source)
+    local out = {}
+    for _, c in Onyx.GetCharacters(source) do
+        table.insert(out, `{c.slot} {c.name} {c.money and c.money.cash} {c.job and c.job.label}`)
+    end
+    return table.concat(out, "; ")
+end
+local function byFirst(source, first)
+    for _, c in Onyx.GetCharacters(source) or {} do
+        if c.first == first then
+            return c.id
+        end
+    end
+    return -1
+end
+function ops.pick(source, first, _, _, _, done)
+    return Onyx.PickCharacter(source, byFirst(source, first), function(ok, why)
+        done(tostring(ok or why))
+    end)
+end
+function ops.delete(source, first, _, _, _, done)
+    return Onyx.DeleteCharacter(source, byFirst(source, first), function(ok, why)
+        done(tostring(ok or why))
+    end)
+end
+function ops.leave(source)
+    local ok, why = Onyx.LeaveCharacter(source)
+    return tostring(ok or why)
+end
+function ops.set(source, key, value)
+    local p = Onyx.GetPlayer(source)
+    same(p:Set(key, value, { save = true, sync = "all" }), true)
+    return "ok"
+end
+-- What a script and the games see of who plays now.
+function ops.now(source, key)
+    local p = Onyx.GetPlayer(source)
+    local shown = player_data.get(source, "onyx:character")
+    same(shown, p.character, "in their own game")
+    same(p:Get("character"), p.character, "as data")
+    if p.character then
+        same(player_data.is_private(source, "onyx:character"), true)
+        same(Onyx.GetPlayerByCharacter(p.character.id).source, source)
+        refuses("reserved", p:Set("character", { id = 1 }))
+    end
+    same(player_data.get(source, `onyx:{key}`), p:Get(key), "sent")
+    return `{p.character and p.character.name} {p:GetMoney("cash")} {p:GetJob().name} {p:Get(key)}`
+end
+function ops.zone(source)
+    return tostring(player(source).zone)
+end
+-- Nothing of a character stays in the games while they choose.
+function ops.nothing(source)
+    for _, key in { "character", "money", "job", "bag" } do
+        same(player_data.get(source, "onyx:" .. key), nil, key)
+    end
+    return "ok"
+end
+register_command("c", function(source, args)
+    if source ~= 0 then
+        return
+    end
+    local what = args[1]
+    local function done(text)
+        print(`C {what}: {text}`)
+    end
+    local ran, ok, why = pcall(ops[what], sourceOf(args[2]), args[3], args[4], args[5], args[6], done)
+    if not ran then
+        done(`FAIL {ok}`)
+    elseif type(ok) == "string" then
+        done(ok)
+    elseif not ok then
+        done(tostring(why))
+    end
+end)
 
 register_command("t", function(source, args)
     if source ~= 0 then

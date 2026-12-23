@@ -18,16 +18,16 @@ const does = (s, step) => s.run(`evil ${step}`, new RegExp(`EVIL ${step} (.*)`))
 describe('scripts that may not', { concurrency: 4 }, () => {
 test('a script can change nothing until it is allowed, and is asked about once', () => withServer(withEvil(), async s => {
   await s.join('Ann');
-  assert.equal(await does(s, 'change'), Array(8).fill('nil:not_allowed').join(' '));
+  assert.equal(await does(s, 'change'), Array(11).fill('nil:not_allowed').join(' '));
   assert.equal(await does(s, 'reads'), '500 unemployed false');
   await does(s, 'change');
   const asked = s.lines.filter(l => l.includes('type: onyx allow'));
-  assert.equal(asked.length, 2, asked.join('\n'));
+  assert.equal(asked.length, 3, asked.join('\n'));
   assert.match(asked[0], /onyx allow onyx_evil money/);
 
   await s.run('onyx allow onyx_evil money', /onyx_evil may now change money/);
   assert.equal(await does(s, 'add'), '505 nil');
-  await s.run('onyx scripts', /onyx_evil: money yes, jobs no/);
+  await s.run('onyx scripts', /onyx_evil: money yes, jobs no, characters no/);
   const from = s.lines.length;
   await s.run('restart onyx');
   await s.line(/LOADED Ann/, from);
@@ -35,7 +35,7 @@ test('a script can change nothing until it is allowed, and is asked about once',
   await s.run('onyx deny onyx_evil money', /may no longer change money/);
   assert.equal(await does(s, 'add'), 'nil not_allowed');
   await s.run('onyx deny onyx_test money', /set in config\/access.luau/);
-  await s.run('onyx allow onyx_evil cars', /money or jobs/);
+  await s.run('onyx allow onyx_evil cars', /money, jobs or characters/);
 }));
 
 test('new_scripts = "allow" lets all in, but not who was denied', () => withServer(withEvil('Config.access.new_scripts = "allow"'), async s => {
@@ -87,7 +87,7 @@ test('after a false stop, Onyx goes on and still saves', () => withServer(withEv
   await s.step('quick', 'Ann', 'kept');
   await s.step('quick', 'Bob', 'kept');
   await sleep(3500);
-  const rows = await s.sql('SELECT data FROM players');
+  const rows = await s.sql('SELECT data FROM characters');
   assert.deepEqual(rows.map(r => JSON.parse(r.data).quick?.v), ['kept', 'kept']);
   // And a true leave is still a leave.
   await s.step('kick', 'Ann');

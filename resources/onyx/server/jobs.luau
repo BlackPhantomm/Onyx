@@ -66,7 +66,7 @@ function Jobs.check()
 end
 
 -- The job as scripts see it.
-local function describe(name, level, onDuty)
+function Jobs.describe(name, level, onDuty)
     local job = Jobs.byName[name]
     if not job then
         job, level = Jobs.byName[Config.jobs.default], 0
@@ -85,7 +85,7 @@ end
 
 local function store(record, saved)
     Data.setOwn(record, "job.saved", saved, { save = true })
-    Data.setOwn(record, "job", describe(saved.name, saved.grade, saved.duty), { sync = Config.jobs.sync, save = false })
+    Data.setOwn(record, "job", Jobs.describe(saved.name, saved.grade, saved.duty), { sync = Config.jobs.sync, save = false })
 end
 
 function Jobs.setup(record, isJoin)
