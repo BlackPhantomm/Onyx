@@ -43,26 +43,26 @@ if SERVER then
     -- These give what is in the account afterwards, or nil and why. Nothing is
     -- taken when there isn't enough.
     function Player:AddMoney(account, amount, reason)
-        return ask("AddMoney", self.source, account, amount, reason, resource)
+        return ask("AddMoney", self.source, account, amount, reason)
     end
 
     function Player:RemoveMoney(account, amount, reason)
-        return ask("RemoveMoney", self.source, account, amount, reason, resource)
+        return ask("RemoveMoney", self.source, account, amount, reason)
     end
 
     function Player:SetMoney(account, amount, reason)
-        return ask("SetMoney", self.source, account, amount, reason, resource)
+        return ask("SetMoney", self.source, account, amount, reason)
     end
 
     -- Between two accounts of this player.
     function Player:MoveMoney(from, to, amount, reason)
-        return ask("MoveMoney", self.source, from, to, amount, reason, resource)
+        return ask("MoveMoney", self.source, from, to, amount, reason)
     end
 
     -- To another player: a player, or their source.
     function Player:TransferMoney(other, account, amount, reason)
         local to = if type(other) == "table" then other.source else other
-        return ask("TransferMoney", self.source, to, account, amount, reason, resource)
+        return ask("TransferMoney", self.source, to, account, amount, reason)
     end
 
     function Player:GetJob()
@@ -75,7 +75,7 @@ if SERVER then
     end
 
     function Player:SetJob(name, grade)
-        return ask("SetJob", self.source, name, grade, resource)
+        return ask("SetJob", self.source, name, grade)
     end
 
     function Player:SetDuty(onDuty)
@@ -135,6 +135,12 @@ if SERVER then
         return list
     end
 
+    -- May this script change "money" or "jobs"? Ask when your script starts: if
+    -- not, whoever runs the server is told how to allow it.
+    function Onyx.IsAllowed(right)
+        return ask("IsAllowed", right) == true
+    end
+
     -- fn(source, account, now, change, reason)
     function Onyx.OnMoneyChanged(fn)
         on("onyx:moneyChanged", fn)
@@ -159,7 +165,7 @@ if SERVER then
     end
 
     function Onyx.Log(category, text, source, data)
-        return ask("Log", category, text, { source = source, data = data, script = resource })
+        return ask("Log", category, text, { source = source, data = data })
     end
 
     -- fn(player, isJoin), once for each visit of each player. Players who are

@@ -84,6 +84,31 @@ Global data belongs to the whole server. It has no `"owner"`.
 Start your keys with your script's name, such as `fuel.level`, so that two
 scripts don't use the same one.
 
+## Being allowed
+
+Whoever runs the server decides which scripts may change money and jobs. Until
+yours may, those functions give `nil, "not_allowed"` and change nothing. Reading
+is always open.
+
+Ask when your script starts. If the answer is no, the owner is told at once what
+to type, and not when the first player tries to pay:
+
+```lua
+on("onyx:ready", function() Onyx.IsAllowed("money") end)
+on("resource_started", function() Onyx.IsAllowed("money") end)
+```
+
+| SDK, on the server | Call | Gives |
+|---|---|---|
+| `Onyx.IsAllowed(right)` | `IsAllowed, right` | true or false, for `"money"` or `"jobs"` |
+
+FasterMP tells Onyx which script is calling. The log has that name, and a script
+can't give another one's.
+
+This is a guard against mistakes and sloppy scripts. A script made to do harm can
+still type in the server console, as every FasterMP server script can, so only
+install scripts you trust.
+
 ## Money
 
 Accounts are in `config/money.luau`: `cash` and `bank` to begin with. Amounts are
@@ -157,6 +182,10 @@ Staff read it with `/onyx logs`. Never log a player's key.
 
 ## When something happens
 
+An event says that something happened. Any script on the server can send one that
+looks the same, so ask Onyx (`GetMoney`, `GetJob`) before you hand something out
+because of it.
+
 | SDK, on the server | Event | Your function gets |
 |---|---|---|
 | `Onyx.OnPlayerLoaded` | `onyx:playerLoaded` | `player, isJoin` |
@@ -206,7 +235,9 @@ player events themselves have the player's `source` in front.
 | `too_many` | Over 64 values for a player, or 256 global ones |
 | `not_a_number` | `Add` on something else, or with something else |
 | `out_of_range` | `Add` would go past `min` or `max` |
-| `reserved` | `money` and `job` have their own functions |
+| `not_allowed` | The owner hasn't allowed your script to change this |
+| `no_such_right` | It is `"money"` or `"jobs"` |
+| `reserved` | Onyx's own: `money` and `job` have their own functions |
 | `bad_amount` | Not a whole number above 0 |
 | `not_enough`, `too_much` | An account holds 0 to 1,000,000,000,000 |
 | `no_such_account`, `same_account`, `same_player` | |

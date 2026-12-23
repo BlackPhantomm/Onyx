@@ -20,7 +20,7 @@ Commands = {}
 
 local function who(source)
     local record = Players.bySource[source]
-    return source == 0 and "the console" or record and record.name or `#{source}`
+    return source == 0 and "the console, or a script using it" or record and record.name or `#{source}`
 end
 
 local function target(source, text)
@@ -94,6 +94,36 @@ function actions.jobs(source)
     end
 end
 
+local function decide(allowed)
+    return function(source, args)
+        local script, right = args[2], args[3]
+        if not script or not right then
+            return reply(source, `Use: /onyx {args[1]} <script> money|jobs`)
+        end
+        local ok, why = Access.set(script, right, allowed)
+        if not ok then
+            return reply(source, why == "in_config" and "That one is set in config/access.luau. Change it there."
+                or why == "no_such_right" and "It is money or jobs." or `Not done: {why}`)
+        end
+        local text = `{script} {allowed and "may now" or "may no longer"} change {right}`
+        Log.add("access", `{text}, says {who(source)}`, { source = source, script = "onyx" })
+        reply(source, `{text}.`)
+    end
+end
+
+actions.allow = decide(true)
+actions.deny = decide(false)
+
+function actions.scripts(source)
+    local list = Access.list()
+    if #list == 0 then
+        return reply(source, "No script has asked yet.")
+    end
+    for _, script in list do
+        reply(source, `{script.name}: money {script.money and "yes" or "no"}, jobs {script.jobs and "yes" or "no"}`)
+    end
+end
+
 function actions.logs(source, args)
     local count = math.clamp(math.floor(tonumber(args[2]) or 10), 1, 30)
     Store.readLogs(count, function(rows, err)
@@ -117,21 +147,23 @@ register_command("onyx", function(source, args)
     end
     local action = actions[args[1] or "status"]
     if not action then
-        return reply(source, "Use: /onyx status, player, money, job, jobs or logs")
+        return reply(source, "Use: /onyx status, player, money, job, jobs, scripts, allow, deny or logs")
     end
     action(source, args)
 end, {
     help = "Onyx: state, a player's data, the log",
-    usage = "/onyx [status | player | money | job | jobs | logs]",
+    usage = "/onyx [status | player | money | job | jobs | scripts | allow | deny | logs]",
     details = {
         "status: how Onyx is doing",
         "player <number>: what is kept about them",
         "money <number> add|remove|set <account> <amount>",
         "job <number> <job> [grade]",
         "jobs: every job there is",
+        "scripts: which scripts may change money and jobs",
+        "allow <script> money|jobs, and deny: decide that",
         "logs [how many]: the last lines of the log",
     },
-    complete = { { "status", "player", "money", "job", "jobs", "logs" } },
+    complete = { { "status", "player", "money", "job", "jobs", "scripts", "allow", "deny", "logs" } },
 })
 
 local function forPlayer(name, help, fn)

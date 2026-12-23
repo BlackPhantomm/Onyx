@@ -160,7 +160,7 @@ function Jobs.set(record, name, level, script)
     return true
 end
 
-function Jobs.setDuty(record, onDuty)
+function Jobs.setDuty(record, onDuty, script)
     if Xel.check() then
         return nil, "xel_keeps_it"
     end
@@ -174,7 +174,7 @@ function Jobs.setDuty(record, onDuty)
     if now.onDuty ~= onDuty then
         local saved = record.data["job.saved"].v
         change(record, { name = saved.name, grade = saved.grade, duty = onDuty })
-        Log.add("jobs", onDuty and `on duty as {now.label}` or `off duty as {now.label}`, { source = record.source, script = "onyx" })
+        Log.add("jobs", onDuty and `on duty as {now.label}` or `off duty as {now.label}`, { source = record.source, script = script or "onyx" })
     end
     return true
 end

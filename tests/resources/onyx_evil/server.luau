@@ -1,0 +1,65 @@
+-- `evil <step>`: prints "EVIL <step> <what came of it>".
+local tries = {}
+
+function tries.change()
+    local p = Onyx.GetPlayers()[1]
+    local why = {}
+    for _, result in {
+        { p:AddMoney("cash", 5) }, { p:RemoveMoney("cash", 5) }, { p:SetMoney("cash", 5) },
+        { p:MoveMoney("bank", "cash", 5) }, { p:TransferMoney(p, "cash", 5) },
+        { p:SetJob("police", 4) }, { p:SetDuty(true) },
+        -- Giving the name of a script that is allowed.
+        { call("onyx", "AddMoney", p.source, "cash", 5, "gift", "onyx_test") },
+    } do
+        table.insert(why, `{result[1]}:{result[2]}`)
+    end
+    return table.concat(why, " ")
+end
+
+function tries.reads()
+    local p = Onyx.GetPlayers()[1]
+    return `{p:GetMoney("cash")} {p:GetJob().name} {Onyx.IsAllowed("jobs")}`
+end
+
+function tries.add()
+    local now, why = Onyx.GetPlayers()[1]:AddMoney("cash", 5, "found")
+    return `{now} {why}`
+end
+
+function tries.log()
+    Onyx.Log("test", "who was this?")
+    call("onyx", "Log", "test", "and this?", { script = "onyx_test" })
+    return "done"
+end
+
+local function event(name, ...)
+    emit(name, ...)
+    return "sent"
+end
+
+function tries.join()
+    return event("player_joined", { id = 77, name = "Ghost", key = players()[1].key })
+end
+function tries.rejoin()
+    local p = players()[1]
+    return event("player_joined", { id = p.id, name = "Ghost", key = "someone else" })
+end
+function tries.left()
+    return event("player_left", players()[1], "quit")
+end
+function tries.rubbish()
+    emit("player_joined")
+    emit("player_left")
+    emit("player_joined", { id = {} })
+    return event("player_left", { id = "x" })
+end
+function tries.stop()
+    return event("resource_stopping")
+end
+function tries.start()
+    return event("resource_started", "onyx")
+end
+
+register_command("evil", function(_, args)
+    print(`EVIL {args[1]} {tries[args[1]]()}`)
+end)

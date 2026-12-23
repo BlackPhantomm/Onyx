@@ -30,6 +30,8 @@ end
 -- Kept by Onyx itself. Scripts read them like anything else, and change them with
 -- the functions for money and jobs.
 local OWN = { money = true, job = true, ["job.saved"] = true }
+-- Of the whole server: which scripts may do what.
+local OWN_GLOBAL = { access = true }
 
 -- Onyx's own values don't take up a script's room.
 local function count(entries)
@@ -151,8 +153,8 @@ function Data.add(record, key, delta, options)
     return new
 end
 
-function Data.setGlobal(key, value, options)
-    local ok, before, entry = change(Data.globals, 0, key, value, options, GLOBAL_SYNC, Core.LIMITS.global_keys)
+local function setGlobal(key, value, options, own)
+    local ok, before, entry = change(Data.globals, 0, key, value, options, GLOBAL_SYNC, Core.LIMITS.global_keys, own)
     if not ok then
         return nil, before
     end
@@ -161,6 +163,17 @@ function Data.setGlobal(key, value, options)
     end
     emit("onyx:globalChanged", key, entry and entry.v, before and before.v)
     return true
+end
+
+function Data.setGlobal(key, value, options)
+    if OWN_GLOBAL[key] then
+        return nil, "reserved"
+    end
+    return setGlobal(key, value, options, false)
+end
+
+function Data.setOwnGlobal(key, value)
+    return setGlobal(key, value, { sync = "server", save = true }, true)
 end
 
 -- What was saved, back as it was. A line that can't be read is left out.

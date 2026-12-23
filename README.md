@@ -28,6 +28,11 @@ Items, doors and the settings panel aren't built yet.
    section. After a change: `restart onyx`.
 
 Onyx saves in FasterMP's built-in database, so there is nothing else to install.
+**Your scripts ask first.** A new script can't change money or jobs until you allow
+it. The first time one tries, the console says what to type, such as
+`onyx allow my_shop money`. `onyx scripts` lists them. To let every script in, see
+`onyx/config/access.luau`.
+
 `/onyx` shows staff how it is doing, a player's data and the log, and changes
 money and jobs. Players have `/money`, `/job` and `/duty`.
 

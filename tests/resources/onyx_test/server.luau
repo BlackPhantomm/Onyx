@@ -264,6 +264,16 @@ function steps.money(a, b)
     same(player_data.get(p.source, "onyx:job.saved"), nil)
 end
 
+function steps.functions(a)
+    refuses("bad_value", byName(a):Set("fn", function() end))
+    refuses("bad_value", byName(a):Set("fn", { run = print }))
+    refuses("reserved", Onyx.SetGlobal("access", { evil = { money = true } }, { save = true }))
+end
+
+function steps.duty(a)
+    same(byName(a):SetDuty(false), true)
+end
+
 function steps.moneyevents(a)
     same(moneySeen[1], { byName(a).source, "cash", 600, 100, "found" })
     same(moneySeen[2][4], -600)

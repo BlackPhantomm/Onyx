@@ -1,0 +1,19 @@
+-- Which scripts may change money and jobs. Reading is open to every script.
+--
+-- A script that tries without being allowed is refused, and Onyx tells you what
+-- to type to allow it:
+--
+--   onyx allow my_shop money
+--
+-- In game that is /onyx allow my_shop money. `onyx deny my_shop money` takes it
+-- back, and `onyx scripts` lists them all. It is remembered.
+Config.access = {
+    -- "ask": a new script can't until you allow it.
+    -- "allow": every script can, unless you deny it.
+    new_scripts = "ask",
+
+    -- You can also write them down here. What is here can't be changed by command.
+    -- my_shop = { money = true, jobs = false },
+    scripts = {
+    },
+}

@@ -18,7 +18,33 @@ local function withPlayer(fn)
     end
 end
 
+-- For a script that was allowed to. `args` is how many values the function takes:
+-- anything after them is dropped, and the name of the calling script comes next.
+local function guarded(right, args, fn)
+    return withPlayer(function(record, ...)
+        local script = invoking()
+        if not Access.allows(script, right) then
+            return nil, "not_allowed"
+        end
+        local values = { ... }
+        values[args + 1] = script
+        return fn(record, table.unpack(values, 1, args + 1))
+    end)
+end
+
 local Api = {}
+
+-- Right is "money" or "jobs". When the answer is no, whoever runs the server is
+-- told how to allow it, so ask when your script starts.
+function Api.IsAllowed(right)
+    if not Core.ready then
+        return nil, "loading"
+    end
+    if not table.find(Access.rights, right) then
+        return nil, "no_such_right"
+    end
+    return Access.allows(invoking(), right)
+end
 
 function Api.IsReady()
     return Core.ready
@@ -78,11 +104,11 @@ function Api.SetGlobal(key, value, options)
 end
 
 Api.GetMoney = withPlayer(Money.get)
-Api.AddMoney = withPlayer(Money.add)
-Api.RemoveMoney = withPlayer(Money.remove)
-Api.SetMoney = withPlayer(Money.set)
-Api.MoveMoney = withPlayer(Money.move)
-Api.TransferMoney = withPlayer(function(record, to, ...)
+Api.AddMoney = guarded("money", 3, Money.add)
+Api.RemoveMoney = guarded("money", 3, Money.remove)
+Api.SetMoney = guarded("money", 3, Money.set)
+Api.MoveMoney = guarded("money", 4, Money.move)
+Api.TransferMoney = guarded("money", 4, function(record, to, ...)
     local other, why = Players.find(to)
     if not other then
         return nil, why
@@ -92,14 +118,18 @@ end)
 
 Api.GetJob = withPlayer(Jobs.get)
 Api.HasJob = withPlayer(Jobs.has)
-Api.SetJob = withPlayer(Jobs.set)
-Api.SetDuty = withPlayer(Jobs.setDuty)
+Api.SetJob = guarded("jobs", 2, Jobs.set)
+Api.SetDuty = guarded("jobs", 1, Jobs.setDuty)
 Api.GetJobs = Jobs.list
 Api.GetPlayersByJob = Jobs.players
 
 Api.GetRank = Staff.rank
 Api.IsStaff = Staff.is
-Api.Log = Log.add
+
+function Api.Log(category, text, info)
+    info = type(info) == "table" and info or {}
+    return Log.add(category, text, { source = info.source, data = info.data, script = invoking() })
+end
 
 for name, fn in Api do
     provide(name, fn)
