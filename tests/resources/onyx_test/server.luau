@@ -236,12 +236,16 @@ function steps.carsbroken()
     same(call("onyx_cars", "GetCar", "policeriot").section, "police")
 end
 
-local moneySeen, jobSeen = {}, {}
+local moneySeen, jobSeen, gangSeen = {}, {}, {}
 Onyx.OnMoneyChanged(function(...)
     table.insert(moneySeen, { ... })
 end)
 Onyx.OnJobChanged(function(source, job, before)
     table.insert(jobSeen, { source, job.name, job.grade.level, job.onDuty, before.name })
+end)
+
+Onyx.OnGangChanged(function(source, gang, before)
+    table.insert(gangSeen, { source, gang.name, gang.grade.level, before.name })
 end)
 
 function steps.money(a, b)
@@ -350,6 +354,50 @@ function steps.hire(a, job)
     same(byName(a):SetDuty(true), true)
 end
 
+function steps.gangs(a, b)
+    local p, q = byName(a), byName(b)
+    same(p:GetGang(), { name = "none", label = "No gang", section = "none", grade = { level = 0, label = "None", boss = false } })
+    refuses("no_such_gang", p:SetGang("crows", 0))
+    refuses("no_such_gang", p:SetGang(nil))
+    for _, bad in { 4, -1, 0.5, "2", {} } do
+        refuses("no_such_grade", p:SetGang("vipers", bad))
+    end
+    same(p:GetGang().name, "none", "nothing changed")
+    same(p:SetGang("vipers"), true)
+    same(p:SetGang("vipers", 3), true)
+    same(p:GetGang(), { name = "vipers", label = "Vipers", section = "street", grade = { level = 3, label = "Leader", boss = true } })
+    same(p:HasGang("vipers"), true)
+    same(p:HasGang("vipers", 3), true)
+    same(p:HasGang("kings"), false)
+    same(q:SetGang("vipers", 1), true)
+    same(q:HasGang("vipers", 2), false)
+    same(#Onyx.GetPlayersByGang("vipers"), 2)
+    same(#Onyx.GetPlayersByGang("kings"), 0)
+    same(q:SetGang("none"), true)
+    same(Onyx.GetPlayersByGang("vipers")[1].source, p.source)
+    same(Onyx.GetGangs()[1].name, "none")
+    same(#Onyx.GetGangs(), 3)
+    same(p:GetJob().name, "unemployed", "the job is another thing")
+    -- Only through its own functions, and only their own game sees it.
+    refuses("reserved", p:Set("gang", nil))
+    refuses("reserved", p:Set("gang.saved", { name = "kings", grade = 3 }))
+    same(player_data.get(p.source, "onyx:gang").grade.label, "Leader")
+    same(player_data.is_private(p.source, "onyx:gang"), true)
+    same(player_data.get(p.source, "onyx:gang.saved"), nil)
+end
+
+function steps.gangevents(a, b)
+    local src, other = byName(a).source, byName(b).source
+    same(gangSeen, {
+        { src, "vipers", 0, "none" }, { src, "vipers", 3, "vipers" }, { other, "vipers", 1, "none" }, { other, "none", 0, "vipers" },
+    })
+end
+
+function steps.gangis(a, want)
+    local gang = byName(a):GetGang()
+    same(`{gang.name}.{gang.grade.level}`, want)
+end
+
 function steps.bankis(a, want)
     same(byName(a):GetMoney("bank"), tonumber(want))
 end
@@ -379,6 +427,13 @@ function steps.xel(a)
     same(p:HasJob("taxi", 1), true)
     same(player_data.get(p.source, "onyx:money"), nil, "Onyx's own isn't shown")
     same(player_data.get(p.source, "onyx:job"), nil)
+    -- No gangs with XEL.
+    refuses("xel_keeps_it", p:GetGang())
+    refuses("xel_keeps_it", p:SetGang("vipers", 0))
+    same(p:HasGang("none"), false)
+    same(Onyx.GetGangs(), {})
+    same(Onyx.GetPlayersByGang("none"), {})
+    same(player_data.get(p.source, "onyx:gang"), nil)
 end
 
 function steps.xelgone(a)
@@ -465,6 +520,13 @@ local function byFirst(source, first)
     end
     return -1
 end
+function ops.gangs(source)
+    local out = {}
+    for _, c in Onyx.GetCharacters(source) do
+        table.insert(out, `{c.first} {c.gang and `{c.gang.label} {c.gang.grade.label}`}`)
+    end
+    return table.concat(out, "; ")
+end
 function ops.pick(source, first, _, _, _, done)
     return Onyx.PickCharacter(source, byFirst(source, first), function(ok, why)
         done(tostring(ok or why))
@@ -503,7 +565,7 @@ function ops.zone(source)
 end
 -- Nothing of a character stays in the games while they choose.
 function ops.nothing(source)
-    for _, key in { "character", "money", "job", "bag" } do
+    for _, key in { "character", "money", "job", "gang", "bag" } do
         same(player_data.get(source, "onyx:" .. key), nil, key)
     end
     return "ok"

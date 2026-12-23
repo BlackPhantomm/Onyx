@@ -100,6 +100,31 @@ function actions.jobs(source)
     end
 end
 
+-- /onyx gang 3 vipers 2, and /onyx gang 3 none
+function actions.gang(source, args)
+    if not args[3] then
+        return reply(source, "Use: /onyx gang <number> <gang | none> [grade]")
+    end
+    local record = target(source, args[2])
+    if not record then
+        return
+    end
+    local ok, why = Gangs.set(record, args[3], tonumber(args[4] or 0), `staff: {who(source)}`)
+    reply(source, ok and `{record.name} is now in {Gangs.say(Gangs.get(record))}.` or `Not done: {why}`)
+end
+
+function actions.gangs(source)
+    local list = Gangs.list()
+    if #list < 2 then
+        return reply(source, Xel.check() and "Gangs are off with XEL." or "There are no gangs. They are in onyx/gangs/.")
+    end
+    for _, gang in list do
+        if gang.name ~= "none" then
+            reply(source, `{gang.name} ({gang.section}): grades 0 to {#gang.grades - 1}`)
+        end
+    end
+end
+
 function actions.characters(source, args)
     local account, why = Players.account(tonumber(args[2]) or -1)
     if not account then
@@ -133,12 +158,12 @@ local function decide(allowed)
     return function(source, args)
         local script, right = args[2], args[3]
         if not script or not right then
-            return reply(source, `Use: /onyx {args[1]} <script> money|jobs|characters`)
+            return reply(source, `Use: /onyx {args[1]} <script> money|jobs|gangs|characters`)
         end
         local ok, why = Access.set(script, right, allowed)
         if not ok then
             return reply(source, why == "in_config" and "That one is set in config/access.luau. Change it there."
-                or why == "no_such_right" and "It is money, jobs or characters." or `Not done: {why}`)
+                or why == "no_such_right" and "It is money, jobs, gangs or characters." or `Not done: {why}`)
         end
         local text = `{script} {allowed and "may now" or "may no longer"} {right == "characters" and "pick" or "change"} {right}`
         Log.add("access", `{text}, says {who(source)}`, { source = source, script = "onyx" })
@@ -186,25 +211,27 @@ register_command("onyx", function(source, args)
     end
     local action = actions[args[1] or "status"]
     if not action then
-        return reply(source, "Use: /onyx status, player, money, job, jobs, characters, restore, scripts, allow, deny or logs")
+        return reply(source, "Use: /onyx status, player, money, job, jobs, gang, gangs, characters, restore, scripts, allow, deny or logs")
     end
     action(source, args)
 end, {
     help = "Onyx: state, a player's data, the log",
-    usage = "/onyx [status | player | money | job | jobs | characters | restore | scripts | allow | deny | logs]",
+    usage = "/onyx [status | player | money | job | jobs | gang | gangs | characters | restore | scripts | allow | deny | logs]",
     details = {
         "status: how Onyx is doing",
         "player <number>: what is kept about them",
         "money <number> add|remove|set <account> <amount>",
         "job <number> <job> [grade]",
         "jobs: every job there is",
+        "gang <number> <gang | none> [grade]",
+        "gangs: every gang there is",
         "characters <number>: the characters of a player",
         "restore <character number>: bring a deleted one back",
-        "scripts: which scripts may change money, jobs and characters",
-        "allow <script> money|jobs|characters, and deny: decide that",
+        "scripts: which scripts may change money, jobs, gangs and characters",
+        "allow <script> money|jobs|gangs|characters, and deny: decide that",
         "logs [how many]: the last lines of the log",
     },
-    complete = { { "status", "player", "money", "job", "jobs", "characters", "restore", "scripts", "allow", "deny", "logs" } },
+    complete = { { "status", "player", "money", "job", "jobs", "gang", "gangs", "characters", "restore", "scripts", "allow", "deny", "logs" } },
 })
 
 local function forPlayer(name, help, fn)
@@ -241,6 +268,10 @@ function Commands.forPlayers()
         local job = Jobs.get(record)
         local duty = if job.hasDuty then (job.onDuty and ", on duty" or ", off duty") else ""
         reply(record.source, `{job.label}, {job.grade.label}{duty}`)
+    end)
+    forPlayer(names.gang, "Your gang", function(record)
+        local gang = Gangs.get(record)
+        reply(record.source, gang.name == "none" and "You are in no gang." or Gangs.say(gang))
     end)
     forPlayer(names.duty, "Go on or off duty", function(record)
         local ok, why = Jobs.setDuty(record, not Jobs.get(record).onDuty)

@@ -58,6 +58,7 @@ function Players.start(account, row, data, character, isJoin)
     end
     Money.setup(record)
     Jobs.setup(record, isJoin)
+    Gangs.setup(record)
     Data.sendAll(source, record.data)
     emit("onyx:playerLoaded", source, Players.snapshot(record), isJoin)
 end

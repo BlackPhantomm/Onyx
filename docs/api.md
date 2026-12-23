@@ -65,7 +65,7 @@ player.character = { id = 17, slot = 1, first = "Marcus", last = "Vale",
   name = "Marcus Vale", birth = "1994-03-12" }
 ```
 
-**What belongs to whom.** Data, money and the job belong to the character. If your
+**What belongs to whom.** Data, money, the job and the gang belong to the character. If your
 script keeps its own table of who owns what, use `player.character.id`, and
 `player.id` when there is no character. Staff ranks belong to the player.
 
@@ -84,7 +84,7 @@ own with these. The owner has to allow it: `onyx allow my_screen characters`.
 |---|---|---|
 | `Onyx.OnChoosing(fn)` | event `onyx:choosing` | `fn(source)`: this player has to pick one now |
 | `Onyx.GetChoosing()` | `GetChoosing` | The sources of all who have to |
-| `Onyx.GetCharacters(source)` | `GetCharacters` | Their characters, also with `created`, `played`, `money` and `job` |
+| `Onyx.GetCharacters(source)` | `GetCharacters` | Their characters, also with `created`, `played`, `money`, `job`, and `gang` if they are in one |
 | `Onyx.GetCharacterRules()` | `GetCharacterRules` | `on`, `slots`, `youngest`, `oldest`, `canDelete` |
 | `Onyx.CreateCharacter(source, info, fn?)` | `CreateCharacter` | true. `info`: `first`, `last`, `birth`, `slot?` |
 | `Onyx.PickCharacter(source, id, fn?)` | `PickCharacter` | true, then `OnPlayerLoaded` comes |
@@ -128,7 +128,7 @@ scripts don't use the same one.
 
 ## Being allowed
 
-Whoever runs the server decides which scripts may change money and jobs. Until
+Whoever runs the server decides which scripts may change money, jobs and gangs. Until
 yours may, those functions give `nil, "not_allowed"` and change nothing. Reading
 is always open.
 
@@ -142,7 +142,7 @@ on("resource_started", function() Onyx.IsAllowed("money") end)
 
 | SDK, on the server | Call | Gives |
 |---|---|---|
-| `Onyx.IsAllowed(right)` | `IsAllowed, right` | true or false, for `"money"`, `"jobs"` or `"characters"` |
+| `Onyx.IsAllowed(right)` | `IsAllowed, right` | true or false, for `"money"`, `"jobs"`, `"gangs"` or `"characters"` |
 
 FasterMP tells Onyx which script is calling. The log has that name, and a script
 can't give another one's.
@@ -202,6 +202,31 @@ In the player's game, `Onyx.Get("money")` and `Onyx.Get("job")` have the same, a
 `nil, "xel_keeps_it"`: use XEL's own SDK for that. XEL needs a character to be
 chosen first, until then they give `nil, "loading"`.
 
+## Gangs
+
+Gangs are in `gangs/`, one file for each section. Each character has one, next to
+their job. There is no pay and no duty. Grades count from 0.
+
+| SDK, on the server | Call | Gives |
+|---|---|---|
+| `player:GetGang()` | `GetGang, source` | The gang, below |
+| `player:HasGang(name, grade?)` | `HasGang, source, ...` | true with that grade or higher |
+| `player:SetGang(name, grade?)` | `SetGang, source, ...` | true. `"none"` takes them out |
+| `Onyx.GetGangs()` | `GetGangs` | Every gang and its grades. The first is `"none"` |
+| `Onyx.GetPlayersByGang(name)` | `GetPlayersByGang` | A list of players |
+
+```lua
+{ name = "vipers", label = "Vipers", section = "street",
+  grade = { level = 3, label = "Leader", boss = true } }
+```
+
+Somebody in no gang has the one with the name `"none"`, so there is always an
+answer. In the player's game, `Onyx.Get("gang")` has the same. Only their own game
+knows it, unless the owner changed that in `config/gangs.luau`.
+
+With XEL on the server there are no gangs for now: `GetGang` and `SetGang` give
+`nil, "xel_keeps_it"`.
+
 ## Staff
 
 | SDK, on the server | Call |
@@ -239,6 +264,7 @@ because of it.
 | `Onyx.OnGlobalChanged` | `onyx:globalChanged` | `key, value, before` |
 | `Onyx.OnMoneyChanged` | `onyx:moneyChanged` | `source, account, now, change, reason` |
 | `Onyx.OnJobChanged` | `onyx:jobChanged` | `source, job, before`, also for duty |
+| `Onyx.OnGangChanged` | `onyx:gangChanged` | `source, gang, before` |
 | `Onyx.OnChoosing` | `onyx:choosing` | `source`. It can come more than once |
 | | `onyx:log` | The line: `at, category, script, source, name, character, text, data` |
 | | `onyx:ready` | The version |
@@ -281,12 +307,12 @@ player events themselves have the player's `source` in front.
 | `not_a_number` | `Add` on something else, or with something else |
 | `out_of_range` | `Add` would go past `min` or `max` |
 | `not_allowed` | The owner hasn't allowed your script to change this |
-| `no_such_right` | It is `"money"`, `"jobs"` or `"characters"` |
-| `reserved` | Onyx's own: `money`, `job` and `character` have their own functions |
+| `no_such_right` | It is `"money"`, `"jobs"`, `"gangs"` or `"characters"` |
+| `reserved` | Onyx's own: `money`, `job`, `gang` and `character` have their own functions |
 | `bad_amount` | Not a whole number above 0 |
 | `not_enough`, `too_much` | An account holds 0 to 1,000,000,000,000 |
 | `no_such_account`, `same_account`, `same_player` | |
-| `no_such_job`, `no_such_grade` | |
+| `no_such_job`, `no_such_gang`, `no_such_grade` | |
 | `no_duty` | That job has no duty |
 | `no_characters`, `no_character` | A guest, or characters are off, or XEL has them |
 | `not_choosing` | They are playing. `LeaveCharacter` comes first |
@@ -297,7 +323,7 @@ player events themselves have the player's `source` in front.
 | `too_many_today` | A player can make 10 a day |
 | `cant_delete` | The owner turned that off |
 | `not_loaded`, `not_saved` | The database couldn't. The console says why |
-| `xel_keeps_it` | XEL is on the server and keeps the money and the jobs |
+| `xel_keeps_it` | XEL is on the server and keeps the money and the jobs, and gangs are off |
 | `sync_failed` | FasterMP refused to send it. The value didn't change |
 | `bad_category`, `bad_text` | For the log |
 | `no_such_rank` | From the call `IsStaff`, next to false |

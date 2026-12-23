@@ -86,6 +86,7 @@
   function card(c, i) {
     const money = c.money && typeof c.money === 'object' ? c.money : null;
     const rows = [['Born', day(c.birth)], ['Work', c.job ? c.job.label + (c.job.grade && c.job.hasDuty ? `, ${c.job.grade.label}` : '') : 'New here'],
+      c.gang && ['Gang', `${c.gang.label}, ${c.gang.grade.label}`],
       money && ['Cash', cash(money.cash)], money && money.bank !== undefined && ['Bank', cash(money.bank)], ['Played', ago(c.played)]].filter(Boolean);
     return el('article.card', { style: `--i:${i}`, 'data-i': i, onmousemove: () => at !== i && select(i), 'aria-label': c.name },
       el('div.seal', null, hill(c.id, 330, 24, 9.4, 1), el('b', null, letters(c)), el('small', null, 'Nº ' + String(c.id).padStart(5, '0')),

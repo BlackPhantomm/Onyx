@@ -34,7 +34,7 @@ end
 on("resource_started", readLog)
 
 local function playerList(source)
-    local money, jobs = Admin.can(source, "money"), Admin.can(source, "job")
+    local money, jobs, gangs = Admin.can(source, "money"), Admin.can(source, "job"), Admin.can(source, "gang")
     local choosing = Onyx.GetChoosing()
     local list = {}
     for _, p in players() do
@@ -55,6 +55,10 @@ local function playerList(source)
         if jobs then
             local job = call("onyx", "GetJob", p.id)
             entry.job = job and { name = job.name, label = job.label, grade = job.grade.level, gradeLabel = job.grade.label, onDuty = job.onDuty }
+        end
+        if gangs then
+            local gang = call("onyx", "GetGang", p.id)
+            entry.gang = gang and { name = gang.name, label = gang.label, grade = gang.grade.level, gradeLabel = gang.grade.label }
         end
         table.insert(list, entry)
     end
@@ -110,7 +114,7 @@ local function lists()
         end
         table.insert(cars, { label = section.label, cars = list })
     end
-    return { cars = cars, jobs = Onyx.GetJobs(), weathers = Admin.weathers, reason = Config.reason,
+    return { cars = cars, jobs = Onyx.GetJobs(), gangs = Onyx.GetGangs(), weathers = Admin.weathers, reason = Config.reason,
         quick = Config.quick_reasons, colours = Config.colours, key = Config.key }
 end
 

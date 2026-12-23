@@ -327,6 +327,27 @@ actions.job = {
     end,
 }
 
+actions.gang = {
+    what = "gang", target = true, above = true,
+    run = function(ctx)
+        local p, why = Onyx.GetPlayer(ctx.target)
+        if not p then
+            return false, `Not done: {why}`
+        end
+        local ok, refused = p:SetGang(ctx.data.gang, ctx.data.grade)
+        if not ok then
+            return false, ({
+                no_such_gang = "There is no such gang.",
+                no_such_grade = "That gang has no such grade.",
+                xel_keeps_it = "Gangs are off with XEL.",
+                not_allowed = "This menu may not change gangs: onyx allow onyx_admin gangs",
+            })[refused] or `Not done: {refused}`
+        end
+        local gang = p:GetGang()
+        return true, gang.name == "none" and `{ctx.name} is in no gang now.` or `{ctx.name} is now in {gang.label}, {gang.grade.label}.`
+    end,
+}
+
 actions.kick = {
     what = "kick", target = true, above = true,
     run = function(ctx)

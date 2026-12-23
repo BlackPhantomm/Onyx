@@ -18,24 +18,27 @@ const does = (s, step) => s.run(`evil ${step}`, new RegExp(`EVIL ${step} (.*)`))
 describe('scripts that may not', { concurrency: 4 }, () => {
 test('a script can change nothing until it is allowed, and is asked about once', () => withServer(withEvil(), async s => {
   await s.join('Ann');
-  assert.equal(await does(s, 'change'), Array(11).fill('nil:not_allowed').join(' '));
+  assert.equal(await does(s, 'change'), Array(12).fill('nil:not_allowed').join(' '));
   assert.equal(await does(s, 'reads'), '500 unemployed false');
   await does(s, 'change');
   const asked = s.lines.filter(l => l.includes('type: onyx allow'));
-  assert.equal(asked.length, 3, asked.join('\n'));
+  assert.equal(asked.length, 4, asked.join('\n'));
   assert.match(asked[0], /onyx allow onyx_evil money/);
 
   await s.run('onyx allow onyx_evil money', /onyx_evil may now change money/);
   assert.equal(await does(s, 'add'), '505 nil');
-  await s.run('onyx scripts', /onyx_evil: money yes, jobs no, characters no/);
+  await s.run('onyx scripts', /onyx_evil: money yes, jobs no, gangs no, characters no/);
   const from = s.lines.length;
   await s.run('restart onyx');
   await s.line(/LOADED Ann/, from);
   assert.equal(await does(s, 'add'), '510 nil', 'remembered');
   await s.run('onyx deny onyx_evil money', /may no longer change money/);
   assert.equal(await does(s, 'add'), 'nil not_allowed');
+  assert.equal(await does(s, 'gang'), 'nil not_allowed');
+  await s.run('onyx allow onyx_evil gangs', /onyx_evil may now change gangs/);
+  assert.equal(await does(s, 'gang'), 'true nil');
   await s.run('onyx deny onyx_test money', /set in config\/access.luau/);
-  await s.run('onyx allow onyx_evil cars', /money, jobs or characters/);
+  await s.run('onyx allow onyx_evil cars', /money, jobs, gangs or characters/);
 }));
 
 test('new_scripts = "allow" lets all in, but not who was denied', () => withServer(withEvil('Config.access.new_scripts = "allow"'), async s => {

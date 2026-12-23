@@ -17,7 +17,7 @@ after(() => browser.close());
 const now = () => Date.now() / 1000;
 const person = (id, slot, first, last, more) => ({ id, slot, first, last, name: `${first} ${last}`, birth: '1994-03-12', created: now() - 9e6, played: now() - 3 * 86400, money: { cash: 860, bank: 14350 },
   job: { name: 'police', label: 'Police', hasDuty: true, grade: { level: 2, label: 'Sergeant' } }, ...more });
-const MARCUS = person(17, 1, 'Marcus', 'Vale');
+const MARCUS = person(17, 1, 'Marcus', 'Vale', { gang: { name: 'vipers', label: 'Vipers', section: 'Gangs', grade: { level: 3, label: 'Leader', boss: true } } });
 const ELENA = person(42, 2, 'Elena', 'Duarte', { birth: '2001-11-30', played: now() - 3600, money: { cash: 2310, bank: 480 }, job: { name: 'unemployed', label: 'Unemployed', hasDuty: false, grade: { level: 0, label: 'None' } } });
 const RULES = { on: true, slots: 3, youngest: 18, oldest: 90, canDelete: true };
 const COLOURS = { teal: '#2ee6c8', amber: '#ffb547', rose: '#ff5d7d' };
@@ -60,6 +60,11 @@ test('cards, and picking one with the mouse and the keys', () => withPage({}, as
   await p.click('.card >> nth=1 >> .btn'); assert.deepEqual(await p.sent(), [['/act', 'pick', { id: 42 }]]);
 }));
 
+test('the gang is a row after Work, only for who has one', () => withPage({}, async (p) => {
+  assert.match(await p.innerText('.card >> nth=0'), /Work\s+Police, Sergeant\s+Gang\s+Vipers, Leader\s+Cash/);
+  assert.doesNotMatch(await p.innerText('.card >> nth=1'), /Gang/);
+}));
+
 test('a new one: what is missing is said, and the server has the last word', () => withPage({}, async (p) => {
   await p.click('.card.new');
   const go = () => p.click('#ask [type=submit]'), bad = () => p.innerText('#ask .bad');
@@ -97,7 +102,7 @@ test('names are text, never code', () => withPage({ list: [person(1, 1, '<img sr
   assert.equal(await p.locator('.card img, .card b b').count(), 0); assert.match(await p.innerText('h3'), /<img/);
 }));
 
-const LONG = person(99999, 3, 'Maximiliano-Alejandr', 'Featherstonehaugh Wo', { money: { cash: 1e12, bank: 1e12 }, job: { label: 'Something Quite Long Here', hasDuty: true, grade: { label: 'Senior Vice Chief' } } });
+const LONG = person(99999, 3, 'Maximiliano-Alejandr', 'Featherstonehaugh Wo', { money: { cash: 1e12, bank: 1e12 }, job: { label: 'Something Quite Long Here', hasDuty: true, grade: { label: 'Senior Vice Chief' } }, gang: { label: 'The Longest Gang Name Around', grade: { label: 'Second In Command' } } });
 for (const [width, height] of [[1280, 720], [1920, 1080], [3440, 1440], [1024, 768]]) {
   test(`everything fits on ${width}x${height}`, () => withPage({ width, height, list: [MARCUS, ELENA, LONG] }, async (p) => {
     const out = () => p.evaluate(() => [...document.querySelectorAll('#stage *')].filter((e) => { const r = e.getBoundingClientRect(); return e.checkVisibility() && !e.closest('svg, #ask, .fr') && r.width && (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1); }).map((e) => e.className || e.tagName));

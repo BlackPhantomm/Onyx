@@ -10,7 +10,7 @@
   let data = {}, lists = {};
   let chosen = null, last = {};          // the player, and how they were last seen
   // What is being typed or picked. It outlives the block it is shown in.
-  const form = { find: '', amount: '', account: '', job: '', grade: 0, model: '', say: '', script: '', words: '', kind: '' };
+  const form = { find: '', amount: '', account: '', job: '', jobGrade: 0, gang: '', gangGrade: 0, model: '', say: '', script: '', words: '', kind: '' };
 
   function post(name, body = {}) {
     fetch('/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => { /* the game is gone */ });
@@ -84,7 +84,7 @@
   const off = () => data.duty === false;
   const target = () => arr(data.players).find((p) => p.id === chosen);
   // Only for a player of a lower rank. The server says no as well.
-  const ABOVE = new Set(['spectate', 'bring', 'freeze', 'unfreeze', 'godmode', 'disarm', 'skin', 'wanted', 'money', 'job', 'kick', 'ban', 'car_delete']);
+  const ABOVE = new Set(['spectate', 'bring', 'freeze', 'unfreeze', 'godmode', 'disarm', 'skin', 'wanted', 'money', 'job', 'gang', 'kick', 'ban', 'car_delete']);
   const blocked = (name) => {
     const p = target();
     return off() ? 'You are off duty' : !p ? 'They left' : p.above && ABOVE.has(name) ? 'They have your rank or a higher one' : '';
@@ -105,6 +105,7 @@
   const TITLES = {
     bring: 'Bring %s to you', message: 'A message for %s', freeze: 'Hold %s still', godmode: 'God mode for %s', disarm: "Take %s's weapon",
     skin: 'How %s looks', wanted: 'Stars for %s', kick: 'Kick %s', ban: 'Ban %s', money: 'Change the money of %s', job: 'Change the job of %s',
+    gang: 'Change the gang of %s',
     car_delete: 'Remove the car of %s', unban: 'Let %s back in', restart: 'Restart %s',
   };
   const HURTS = new Set(['kick', 'ban', 'disarm', 'car_delete', 'restart']);
@@ -175,7 +176,7 @@
     put($('#roster'), rows);
   }
   function pick(id) {
-    if (id !== chosen) { form.job = ''; form.grade = 0; form.amount = ''; }
+    if (id !== chosen) { form.job = ''; form.jobGrade = 0; form.gang = ''; form.gangGrade = 0; form.amount = ''; }
     chosen = id;
     if (page === 'overview') page = 'players';
     draw();
@@ -218,6 +219,7 @@
     const where = ['#' + p.id, p.choosing ? 'picking a character' : p.character && 'plays ' + p.character, p.choosing ? null : p.car === 'driver' ? 'driving' : p.car ? 'in a car' : 'on foot', p.zone && !p.choosing ? 'zone ' + p.zone : null].filter(Boolean).join(' · ');
     const facts = el('div', 'facts');
     if (p.job) facts.append(el('div', '', el('b', '', p.job.label), el('small', '', p.job.gradeLabel)));
+    if (p.gang && p.gang.name !== 'none') facts.append(el('div', '', el('b', '', p.gang.label), el('small', '', p.gang.gradeLabel)));
     if (p.money) facts.append(el('div', '', el('b', '', dollars(Object.values(p.money).reduce((a, b) => a + b, 0))), el('small', '', 'In all')));
     return ['face', [p, !!target()], () => el('div', 'card ' + (target() ? '' : 'rose'), el('div', 'hex', (p.name.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()),
       el('div', 't', el('small', '', '// ' + (target() ? p.rank || 'Player' : 'Left the server')), el('h2', '', p.name),
@@ -226,6 +228,7 @@
 
   function person() {
     const p = target() || last, id = p.id, my = [blocked('goto'), blocked('kick'), data.can];
+    const gangs = can('gang') && arr(lists.gangs).some((g) => g.name !== 'none');
     const to = (name, d, q) => () => go(name, { target: id, ...d }, q);
     const pair = (name, a, b) => a.some(Boolean) || b.some(Boolean) ? [name, [...my, id, p.frozen, p.godmode], () => el('div', 'cols two', ...[a, b].map((side, i) => side.some(Boolean) && sec(name.split('|')[i], row(4, ...side))).filter(Boolean))] : null;
     return [
@@ -250,10 +253,12 @@
         if (out.some(Boolean)) { const x = sec('Stop them', row(3, ...out)); x.classList.add('rose'); c.append(x); }
         return c;
       }],
-      (can('money') || can('job')) && ['own', [...my, id, p.money, p.job, form.account, form.job, form.grade], () => {
+      (can('money') || can('job') || gangs) && ['own', [...my, id, p.money, p.job, p.gang, gangs, form.account, form.job, form.jobGrade, form.gang, form.gangGrade], () => {
         const c = el('div', 'cols two');
         if (can('money')) c.append(money(p, id));
-        if (can('job')) c.append(job(p, id));
+        if (can('job')) c.append(work(p, id, 'job'));
+        if (gangs) c.append(work(p, id, 'gang'));
+        if (c.children.length === 3) c.className = 'cols three';
         return c;
       }],
     ];
@@ -276,14 +281,17 @@
       el('div', 'btns', guard(button('btn main', how('add'), 'Give'), why), guard(button('btn', how('remove'), 'Take'), why), guard(button('btn', how('set'), 'Set to'), why))));
   }
 
-  function job(p, id) {
-    const jobs = arr(lists.jobs), name = form.job || (p.job && p.job.name), j = jobs.find((x) => x.name === name);
-    const why = blocked('job'), grade = form.job ? form.grade : p.job ? p.job.grade : 0;
-    return sec('Job', el('div', 'box',
-      scroll(el('div', 'chips', ...jobs.map((x) => button('chip' + (x === j ? ' on' : ''), () => { form.job = x.name; form.grade = 0; draw(); }, x.label))), 'jobs'),
-      j && scroll(el('div', 'chips amber', ...arr(j.grades).map((g) => button('chip' + (g.level === grade ? ' on' : ''), () => { form.job = j.name; form.grade = g.level; draw(); }, g.label))), 'grades'),
-      guard(button('btn main', () => go('job', { target: id, job: j.name, grade }, { text: `${j.label}, ${(arr(j.grades).find((g) => g.level === grade) || {}).label}.` }), 'Give this job'),
-        why || !j || (p.job && p.job.name === j.name && p.job.grade === grade ? 'They have it' : ''))));
+  // Their job or their gang, and the rank in it. kind is 'job' or 'gang'.
+  function work(p, id, kind) {
+    const all = arr(lists[kind + 's']), has = p[kind], rank = kind + 'Grade';
+    const name = form[kind] || (has && has.name), j = all.find((x) => x.name === name);
+    const why = blocked(kind), grade = form[kind] ? form[rank] : has ? has.grade : 0;
+    const out = kind === 'gang' && !!j && j.name === 'none';
+    return sec(upper(kind), el('div', 'box',
+      scroll(el('div', 'chips', ...all.map((x) => button('chip' + (x === j ? ' on' : ''), () => { form[kind] = x.name; form[rank] = 0; draw(); }, x.label))), kind + 's'),
+      j && !out && scroll(el('div', 'chips amber', ...arr(j.grades).map((g) => button('chip' + (g.level === grade ? ' on' : ''), () => { form[kind] = j.name; form[rank] = g.level; draw(); }, g.label))), kind + '-grades'),
+      guard(button('btn main', () => go(kind, { target: id, [kind]: j.name, grade }, { text: out ? `${j.label}.` : `${j.label}, ${(arr(j.grades).find((g) => g.level === grade) || {}).label}.` }), out ? 'Take out of the gang' : kind === 'job' ? 'Give this job' : 'Set this gang'),
+        why || !j || (has && has.name === j.name && has.grade === grade ? 'They have it' : ''))));
   }
 
   function cars() {
@@ -340,7 +348,7 @@
     ];
   }
 
-  const TINT = { money: 'amber', jobs: 'amber', access: 'rose' };
+  const TINT = { money: 'amber', jobs: 'amber', gangs: 'amber', access: 'rose' };
   function line(l, short) {
     const t = new Date(l.at * 1000);
     return el('div', 'line ' + (short ? 'one ' : '') + (TINT[l.category] || ''), el('time', '', two(t.getHours()) + ':' + two(t.getMinutes())), el('u', '', l.category),

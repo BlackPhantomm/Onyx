@@ -44,7 +44,7 @@ end
 
 local Api = {}
 
--- Right is "money", "jobs" or "characters". When the answer is no, whoever runs the server is
+-- Right is "money", "jobs", "gangs" or "characters". When the answer is no, whoever runs the server is
 -- told how to allow it, so ask when your script starts.
 function Api.IsAllowed(right)
     if not Core.ready then
@@ -142,6 +142,12 @@ Api.SetJob = guarded("jobs", 2, Jobs.set)
 Api.SetDuty = guarded("jobs", 1, Jobs.setDuty)
 Api.GetJobs = Jobs.list
 Api.GetPlayersByJob = Jobs.players
+
+Api.GetGang = withPlayer(Gangs.get)
+Api.HasGang = withPlayer(Gangs.has)
+Api.SetGang = guarded("gangs", 2, Gangs.set)
+Api.GetGangs = Gangs.list
+Api.GetPlayersByGang = Gangs.players
 
 -- ------------------------------------------------------------- characters
 -- For a script that shows the choice. onyx_characters is one.

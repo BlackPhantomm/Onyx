@@ -7,7 +7,7 @@ function tries.change()
     for _, result in {
         { p:AddMoney("cash", 5) }, { p:RemoveMoney("cash", 5) }, { p:SetMoney("cash", 5) },
         { p:MoveMoney("bank", "cash", 5) }, { p:TransferMoney(p, "cash", 5) },
-        { p:SetJob("police", 4) }, { p:SetDuty(true) },
+        { p:SetJob("police", 4) }, { p:SetDuty(true) }, { p:SetGang("kings", 3) },
         { Onyx.LeaveCharacter(p.source) }, { Onyx.PickCharacter(p.source, p.character.id) }, { Onyx.DeleteCharacter(p.source, p.character.id) },
         -- Giving the name of a script that is allowed.
         { call("onyx", "AddMoney", p.source, "cash", 5, "gift", "onyx_test") },
@@ -25,6 +25,11 @@ end
 function tries.add()
     local now, why = Onyx.GetPlayers()[1]:AddMoney("cash", 5, "found")
     return `{now} {why}`
+end
+
+function tries.gang()
+    local ok, why = Onyx.GetPlayers()[1]:SetGang("kings", 1)
+    return `{ok} {why}`
 end
 
 function tries.log()

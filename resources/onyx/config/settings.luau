@@ -13,7 +13,7 @@ Config = {
     log_to_console = false,
 
     -- When XEL is on the server, it keeps the money and the jobs, and Onyx only
-    -- reads them, so that nothing is counted twice.
+    -- reads them, so that nothing is counted twice. Gangs are off with XEL for now.
     -- "auto": look for XEL. "yes": it is there. "no": Onyx keeps them itself.
     xel = "auto",
 
@@ -22,5 +22,6 @@ Config = {
         money = "money",   -- what they have
         job = "job",       -- their job and grade
         duty = "duty",     -- go on or off duty
+        gang = "gang",     -- their gang and rank
     },
 }

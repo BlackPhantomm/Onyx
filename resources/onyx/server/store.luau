@@ -88,16 +88,17 @@ function Store.open(done)
     end)
 end
 
--- A character without its data, but with the two things the choice shows of it.
+-- A character without its data, but with the few things the choice shows of it.
 local CHARACTER = [[SELECT id, player, slot, first_name AS first, last_name AS last, birth, created, played, playing,
     CASE WHEN json_valid(data) THEN json_extract(data, '$.money.v') END AS money,
-    CASE WHEN json_valid(data) THEN json_extract(data, '$."job.saved".v') END AS job
+    CASE WHEN json_valid(data) THEN json_extract(data, '$."job.saved".v') END AS job,
+    CASE WHEN json_valid(data) THEN json_extract(data, '$."gang.saved".v') END AS gang
     FROM characters ]]
 
 local function readCharacters(where, values, done)
     db.all(CHARACTER .. where, values, function(rows, err)
         for _, row in rows or {} do
-            for _, key in { "money", "job" } do
+            for _, key in { "money", "job", "gang" } do
                 local ok, value = pcall(json.decode, row[key])
                 row[key] = ok and type(value) == "table" and value or nil
             end

@@ -31,7 +31,7 @@ export class Server {
     writeFileSync(join(this.dir, 'server.toml'), '');
     // The scripts of the tests may do everything, unless a test says otherwise.
     appendFileSync(join(to, 'onyx/config/access.luau'),
-      '\nConfig.access.scripts = { onyx_test = { money = true, jobs = true, characters = true }, onyx_fivem = { money = true }, onyx_admin = { money = true, jobs = true }, onyx_characters = { characters = true } }\n');
+      '\nConfig.access.scripts = { onyx_test = { money = true, jobs = true, gangs = true, characters = true }, onyx_fivem = { money = true }, onyx_admin = { money = true, jobs = true, gangs = true }, onyx_characters = { characters = true } }\n');
     change?.(to);
   }
   async start() {

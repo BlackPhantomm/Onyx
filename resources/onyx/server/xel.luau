@@ -1,6 +1,7 @@
 -- Is XEL on this server? Then it keeps the money and the jobs, and Onyx reads
 -- them from it. Changing them has to go through XEL's own SDK, which waits for an
--- answer, and a call to Onyx can't wait: so for now Onyx refuses that.
+-- answer, and a call to Onyx can't wait: so for now Onyx refuses that. Gangs are off
+-- with XEL for now.
 Xel = { here = false }
 
 -- Once XEL was seen it stays that way until Onyx restarts. Otherwise a restart of
@@ -15,6 +16,7 @@ function Xel.check()
         for _, record in Players.bySource do
             Money.setup(record)
             Jobs.setup(record, false)
+            Gangs.setup(record)
         end
         -- XEL has the characters, so nobody has to pick one of Onyx's.
         for _, account in table.clone(Players.choosing) do

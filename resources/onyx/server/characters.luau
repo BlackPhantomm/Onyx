@@ -106,8 +106,8 @@ local function describe(row)
 end
 
 local function remember(row, record)
-    local money, job = record.data.money, record.data["job.saved"]
-    row.money, row.job = money and money.v, job and job.v
+    local money, job, gang = record.data.money, record.data["job.saved"], record.data["gang.saved"]
+    row.money, row.job, row.gang = money and money.v, job and job.v, gang and gang.v
 end
 
 -- The same, and what the choice shows of them.
@@ -126,6 +126,8 @@ function Characters.list(account)
         end
         shown.money = row.money
         shown.job = row.job and Jobs.describe(row.job.name, row.job.grade, row.job.duty) or nil
+        local gang = row.gang and Gangs.describe(row.gang.name, row.gang.grade)
+        shown.gang = gang and gang.name ~= "none" and gang or nil
         table.insert(list, shown)
     end
     table.sort(list, function(a, b)

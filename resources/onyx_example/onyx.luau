@@ -82,6 +82,21 @@ if SERVER then
         return ask("SetDuty", self.source, onDuty)
     end
 
+    -- In no gang: the one with the name "none".
+    function Player:GetGang()
+        return ask("GetGang", self.source)
+    end
+
+    -- With a grade: that grade or higher.
+    function Player:HasGang(name, grade)
+        return ask("HasGang", self.source, name, grade) == true
+    end
+
+    -- "none" takes them out.
+    function Player:SetGang(name, grade)
+        return ask("SetGang", self.source, name, grade)
+    end
+
     function Player:IsStaff(rank)
         return ask("IsStaff", self.source, rank) == true
     end
@@ -144,8 +159,21 @@ if SERVER then
         return list
     end
 
-    -- May this script change "money" or "jobs", or pick "characters"? Ask when your
-    -- script starts: if not, whoever runs the server is told how to allow it.
+    -- Every gang there is, from Onyx's gangs/ folder. The first is "none".
+    function Onyx.GetGangs()
+        return ask("GetGangs") or {}
+    end
+
+    function Onyx.GetPlayersByGang(name)
+        local list = ask("GetPlayersByGang", name) or {}
+        for _, snapshot in list do
+            wrap(snapshot)
+        end
+        return list
+    end
+
+    -- May this script change "money", "jobs" or "gangs", or pick "characters"? Ask when
+    -- your script starts: if not, whoever runs the server is told how to allow it.
     function Onyx.IsAllowed(right)
         return ask("IsAllowed", right) == true
     end
@@ -158,6 +186,11 @@ if SERVER then
     -- fn(source, job, before), also when they go on or off duty.
     function Onyx.OnJobChanged(fn)
         on("onyx:jobChanged", fn)
+    end
+
+    -- fn(source, gang, before)
+    function Onyx.OnGangChanged(fn)
+        on("onyx:gangChanged", fn)
     end
 
     -- Works for the console too, which is source 0.

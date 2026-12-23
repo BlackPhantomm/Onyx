@@ -28,11 +28,17 @@ test('ranks, duty, reasons, and nobody above you', () => withServer({ change }, 
   assert.match((await as(s, 1, 'kick', { target: 3 }))[1], /why first/);
   assert.match((await as(s, 1, 'kick', { target: 2, reason: 'x' }))[1], /your rank/);
   assert.match((await as(s, 1, 'money', { target: 3, how: 'add', account: 'cash', amount: 5, reason: 'x' }))[1], /need to be Director/);
+  assert.match((await as(s, 1, 'gang', { target: 3, gang: 'vipers', reason: 'x' }))[1], /need to be Admin/);
   for (const target of [99, -1, 1.5, '3', null, {}]) assert.equal((await as(s, 1, 'kick', { target, reason: 'x' }))[0], false);
   assert.equal((await as(s, 1, 'nothing'))[0], false);
   await s.run('rank 1 founder'); await sleep(300);
   assert.match((await as(s, 1, 'money', { target: 3, how: 'add', account: 'cash', amount: 5, reason: 'x' }))[1], /now has \$505 in cash/);
   assert.match((await as(s, 1, 'job', { target: 3, job: 'police', grade: 2, reason: 'x' }))[1], /Police, Sergeant/);
+  assert.match((await as(s, 1, 'gang', { target: 3, gang: 'vipers', grade: 3, reason: 'x' }))[1], /Cid is now in Vipers, Leader/);
+  assert.match((await as(s, 1, 'gang', { target: 3, gang: 'vipers', grade: 9, reason: 'x' }))[1], /no such grade/);
+  assert.match((await as(s, 1, 'gang', { target: 3, gang: 'crows', grade: 0, reason: 'x' }))[1], /no such gang/);
+  assert.match((await as(s, 1, 'gang', { target: 3, gang: 'none' }))[1], /why first/);
+  assert.match((await as(s, 1, 'gang', { target: 3, gang: 'none', reason: 'x' }))[1], /Cid is in no gang now/);
   assert.match((await as(s, 1, 'restart', { name: 'onyx; stop chat', reason: 'x' }))[1], /Only its name/);
   assert.match((await as(s, 1, 'restart', { name: 'onyx', reason: 'x' }))[1], /protected/);
   assert.equal((await as(s, 1, 'world', { set: 'time', value: '21:30' }))[0], true);

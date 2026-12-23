@@ -74,6 +74,12 @@ end))
 command("ajob", "job", "<player> <job> <grade> <why>", "Staff: change a player's job", about(function(args)
     return { job = args[2], grade = tonumber(args[3]), reason = rest(args, 4) }
 end))
+command("agang", "gang", "<player> <gang | none> <grade> <why>", "Staff: change a player's gang", about(function(args)
+    if args[2] == "none" and not tonumber(args[3]) then
+        return { gang = "none", reason = rest(args, 3) }   -- no gang has no grade to give
+    end
+    return { gang = args[2], grade = tonumber(args[3]), reason = rest(args, 4) }
+end))
 command("akick", "kick", "<player> <why>", "Staff: kick a player", about())
 command("aban", "ban", "<player> <hours, 0 for good> <why>", "Staff: ban a player who is here or left lately", function(args)
     local data = { hours = tonumber(args[2]), reason = rest(args, 3) }

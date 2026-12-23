@@ -28,8 +28,8 @@ local function send(source, key, value, sync)
 end
 
 -- Kept by Onyx itself. Scripts read them like anything else, and change them with
--- the functions for money, jobs and characters.
-local OWN = { money = true, job = true, ["job.saved"] = true, character = true }
+-- the functions for money, jobs, gangs and characters.
+local OWN = { money = true, job = true, ["job.saved"] = true, gang = true, ["gang.saved"] = true, character = true }
 -- Of the whole server: which scripts may do what.
 local OWN_GLOBAL = { access = true }
 

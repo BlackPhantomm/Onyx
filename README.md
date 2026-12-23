@@ -14,7 +14,7 @@ bots. It hasn't been tested in the game yet, and there is no release date.
 
 | Resource | |
 |---|---|
-| `resources/onyx` | The core: players, characters, money, jobs, staff ranks, shared data and the log |
+| `resources/onyx` | The core: players, characters, money, jobs, gangs, staff ranks, shared data and the log |
 | `resources/onyx_characters` | The screen where players pick or make their character |
 | `resources/onyx_admin` | The admin menu |
 | `resources/onyx_cars` | Car lists in sections: police, EMS, trucking, custom |
@@ -27,20 +27,21 @@ Items, doors and the settings panel aren't built yet.
 1. Copy the folders in `resources/` into your server's `resources/`.
 2. In the server console: `refresh`, then `start onyx`, `start onyx_characters`,
    `start onyx_cars` and `start onyx_admin`.
-3. Settings are in `onyx/config/`, the jobs in `onyx/jobs/`, one file for each
-   section. After a change: `restart onyx`.
+3. Settings are in `onyx/config/`, the jobs in `onyx/jobs/` and the gangs in
+   `onyx/gangs/`, one file for each section. The two gangs there are examples.
+   After a change: `restart onyx`.
 
 Onyx saves in FasterMP's built-in database, so there is nothing else to install.
-**Your scripts ask first.** A new script can't change money or jobs until you allow
-it. The first time one tries, the console says what to type, such as
+**Your scripts ask first.** A new script can't change money, jobs or gangs until you
+allow it. The first time one tries, the console says what to type, such as
 `onyx allow my_shop money`. `onyx scripts` lists them. To let every script in, see
 `onyx/config/access.luau`.
 
 `/onyx` shows staff how it is doing, a player's data and the log, and changes
-money and jobs. Players have `/money`, `/job` and `/duty`.
+money, jobs and gangs. Players have `/money`, `/job`, `/gang` and `/duty`.
 
 If XEL is on the server, it keeps the money and the jobs. Onyx reads them from
-it, but can't change them yet.
+it, but can't change them yet. Gangs are off with XEL for now.
 
 Writing a script? Everything is in [docs/api.md](docs/api.md). How it is tested
 is in [docs/testing.md](docs/testing.md).
@@ -49,8 +50,9 @@ is in [docs/testing.md](docs/testing.md).
 
 ![Picking a character](docs/onyx-characters.jpg)
 
-Each player has 3 characters and picks one when they join. Money, the job and what
-scripts save belong to the character. Staff ranks and bans belong to the player.
+Each player has 3 characters and picks one when they join. Money, the job, the
+gang and what scripts save belong to the character. Staff ranks and bans belong to
+the player.
 
 - How many, how old they can be and whether players may delete one is in
   `onyx/config/characters.luau`. You can also turn characters off there.

@@ -32,6 +32,7 @@ Config = {
         world = "admin",
         log = "admin",
         job = "admin",
+        gang = "admin",
         money = "director",
         restart = "director",
     },
@@ -48,7 +49,7 @@ Config = {
     -- What can't be done without saying why. The reason goes in the log.
     reason = {
         bring = true, freeze = true, wanted = true, kick = true, ban = true,
-        disarm = true, godmode = true, money = true, job = true, restart = true,
+        disarm = true, godmode = true, money = true, job = true, gang = true, restart = true,
     },
 
     -- Reasons that staff can pick with one click. They can always type their own.
