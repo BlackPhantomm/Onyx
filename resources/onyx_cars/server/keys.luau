@@ -1,7 +1,7 @@
 -- Who can open which car. A key is a record here, not a thing in a pocket: the owner
 -- always has one, and can hand them out and take them back.
 -- Created by BlckPhantom
-Keys = { inside = {}, held = {}, telling = {} }
+Keys = { inside = {}, held = {}, drives = {}, telling = {} }
 
 local MOST_KEYS = 20   -- given out for one car
 
@@ -233,6 +233,14 @@ function Keys.engine(source, off)
     end
 end
 
+-- Their game shows how to put the car away while they drive one.
+local function drives(source, car)
+    if Keys.drives[source] ~= car then
+        Keys.drives[source] = car
+        net.emit(source, "onyx_cars:drives", car and car.object, car and car.label)
+    end
+end
+
 -- They got in, out or to another seat. Any script can send out an event that looks like
 -- this, so what counts is what FasterMP says of them now.
 function Keys.moved(source)
@@ -244,6 +252,7 @@ function Keys.moved(source)
         Keys.left(source)
     end
     Keys.inside[source] = car
+    drives(source, p and p.car and p.car.driver and car or nil)
     if car then
         car.leftAt = nil
         Garages.sat(car, source)

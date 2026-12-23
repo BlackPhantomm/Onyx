@@ -8,6 +8,9 @@ Config = {
     lock_key = "U",
     lock_distance = 10,
 
+    -- Puts away the car you drive, on a garage spot.
+    park_key = "E",
+
     -- How close somebody must stand to be handed a key, in metres.
     give_distance = 5,
 

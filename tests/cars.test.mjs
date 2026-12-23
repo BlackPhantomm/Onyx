@@ -201,7 +201,7 @@ describe('owned cars', { concurrency: 4 }, () => {
     const junk = [['act', ['take', { id: 1, holder: 'c1' }]], ['act', ['tow', { id: 1 }]], ['act', ['give', { id: '1', to: {} }]], ['act', [5, 5]], ['act', ['__index', 'x']],
       ['lock', ['x']], ['lock', [1]], ['wrecked', [1]], ['wrecked', [{}]], ['open', [{}]], ['chat', []], ['hello', []]];
     for (const [i, [name, args]] of junk.entries()) s.connect('Bob' + 'abcdefghijklmnop'[i], ['--event', 'onyx_cars:' + name, '--args', JSON.stringify(args), '--event-every', '1']);
-    await s.line(/SENT setup \d+ \[\{"command":"mycars","distance":10,"key":"F6","lock":"U"\}\]/);
+    await s.line(/SENT setup \d+ \[\{"command":"mycars","distance":10,"key":"F6","lock":"U","park":"E"\}\]/);
     await s.line(/SENT say \d+ \["bad","You don't have a key for this car\."\]/);
     await sleep(3000);
     await s.run('carnow 1', /CAR Ann Tester ONX \d{4} out open/);

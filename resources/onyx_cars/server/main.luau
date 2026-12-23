@@ -35,10 +35,12 @@ local function sync(source)
         if before then
             Keys.left(source)
             Keys.held[source] = nil
+            Keys.drives[source] = nil
             Page.open[source] = nil
             if player(source) then
                 net.emit(source, "onyx_cars:close")
                 net.emit(source, "onyx_cars:mine", {})
+                net.emit(source, "onyx_cars:drives")
             end
         end
         return
@@ -103,6 +105,7 @@ on("player_left", function(who)
         if source and not player(source) then
             Keys.left(source)
             Keys.held[source] = nil
+            Keys.drives[source] = nil
             Garages.games[source] = nil
         end
     end)
@@ -119,11 +122,12 @@ local function playing(source)
 end
 
 net.on("onyx_cars:hello", function(source)
-    net.emit(source, "onyx_cars:setup", { key = Config.key, lock = Config.lock_key, command = Config.command, distance = Config.lock_distance })
+    net.emit(source, "onyx_cars:setup", { key = Config.key, lock = Config.lock_key, park = Config.park_key, command = Config.command, distance = Config.lock_distance })
     if playing(source) then
         Keys.tell(source)
         -- Their game started afresh: it has to hear about the engine again.
         Keys.held[source] = nil
+        Keys.drives[source] = nil
         local car = Keys.inside[source]
         if car then
             car.driver = nil

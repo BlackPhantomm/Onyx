@@ -2,6 +2,8 @@
 -- won't start without a key, and noticing a wreck. It decides nothing: the server
 -- checks all it is told. Created by BlckPhantom
 local E = "onyx_cars:"
+local ON_SPOT = 5       -- metres from a garage spot, a bit less than the server allows
+local SIGN = 50         -- metres a sign and the rings on the ground are kept for
 local setup = { command = "mycars", distance = 10 }
 local mine = {}         -- car in the world -> true when it is theirs, false for a given key
 local owned = {}        -- every owned car in the world this game was told of -> true
@@ -11,6 +13,11 @@ local giving = nil      -- the car Left Alt was used on, until the page is there
 local held = false      -- the engine is held off: no key
 local seen = {}         -- car -> { whole, gone, told }, for noticing a wreck
 local lookedAt = 0
+local places = {}       -- the garages and the impound lot
+local drives = nil      -- { object, label } of the owned car they drive
+local signs, rings = {}, {}
+local prompt = nil      -- the words at the bottom of the screen
+local standsAt = 0
 
 local function page(message)
     local ok, sent = pcall(SendNUIMessage, message)
@@ -95,6 +102,10 @@ net.on(E .. "map", function(x, y, z)
     end
 end)
 net.on(E .. "say", say)
+net.on(E .. "leave", function()
+    drives = nil
+    seat.leave()
+end)
 net.on(E .. "close", function()
     close(true)
 end)
@@ -115,7 +126,7 @@ end)
 net.on(E .. "setup", function(told)
     if type(told) == "table" then
         setup = { command = told.command, distance = told.distance }
-        for _, name in { "key", "lock" } do
+        for _, name in { "key", "lock", "park" } do
             local key = type(told[name]) == "string" and string.lower(told[name]) or ""
             if key ~= "" and input.has_key(key) then
                 setup[name] = key
@@ -145,6 +156,96 @@ net.on(E .. "engine", function(on)
         car.engine()
     end
 end)
+
+-- ------------------------------------------------------------- garages
+
+net.on(E .. "drives", function(object, label)
+    drives = type(object) == "number" and { object = object, label = tostring(label) } or nil
+end)
+
+net.on(E .. "garages", function(list)
+    places = {}
+    local marks = {}
+    for _, garage in type(list) == "table" and list or {} do
+        if type(garage) == "table" and type(garage.x) == "number" and type(garage.spots) == "table" then
+            table.insert(places, garage)
+            if #marks < 100 then
+                table.insert(marks, {
+                    x = garage.x, y = garage.y, z = garage.z, kind = "place", label = garage.name,
+                    icon = "blip_car", colour = garage.kind == "impound" and "pink" or "teal",
+                })
+            end
+        end
+    end
+    map.marks(marks)
+    standsAt = 0
+end)
+
+local function apart(a, b)
+    return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2)
+end
+
+-- Puts up what is near, nearest first, and takes the rest down.
+local function keep(up, near, most, set, clear)
+    table.sort(near, function(a, b)
+        return a.far < b.far
+    end)
+    local wanted = {}
+    for i = 1, math.min(#near, most) do
+        wanted[near[i].id] = near[i].what
+    end
+    for id in table.clone(up) do
+        if not wanted[id] then
+            up[id] = nil
+            clear(id)
+        end
+    end
+    for id, what in wanted do
+        up[id] = true
+        set(id, what)
+    end
+end
+
+local function tellPrompt(words)
+    if words ~= prompt then
+        prompt = words
+        if not page({ type = "prompt", key = words and string.upper(setup.park or ""), text = words }) and words then
+            ui.notify(`{string.upper(setup.park or "")}: {words}`, 3000)
+        end
+    end
+end
+
+-- The signs, the rings on the ground, and the words for whoever drives onto one.
+local function stand()
+    local who = me()
+    local here = who and player(who.id)
+    here = here and here.pos
+    local signsNear, ringsNear, onSpot = {}, {}, false
+    for _, garage in here and places or {} do
+        local far = apart(here, garage)
+        if far <= SIGN then
+            local lot = garage.kind == "impound"
+            table.insert(signsNear, { far = far, id = `sign{garage.id}`, what = {
+                x = garage.x, y = garage.y, z = garage.z, height = 2.6, range = 40, size = 1.3,
+                text = lot and "IMPOUND" or string.upper(garage.name), colour = lot and { 255, 93, 125 } or { 46, 230, 200 },
+            } })
+        end
+        for i, spot in garage.spots do
+            local distance = apart(here, spot)
+            if distance <= SIGN and garage.kind ~= "impound" then
+                table.insert(ringsNear, { far = distance, id = `spot{garage.id}.{i}`, what = {
+                    x = spot.x, y = spot.y, z = spot.z, kind = "cylinder", colour = "green", scale = 2.5,
+                } })
+                onSpot = onSpot or distance <= ON_SPOT
+            end
+        end
+    end
+    keep(signs, signsNear, 16, label.set, label.clear)
+    keep(rings, ringsNear, 8, marker.set, marker.clear)
+    local speed = onSpot and drives and mine[drives.object] ~= nil and car.speed()
+    local free = not open and not IsNuiFocused() and setup.park
+    tellPrompt(speed and speed < 5 and free and `Put the {drives.label} away` or nil)
+end
 
 -- What Left Alt shows on a car they have a key for.
 local options = {}
@@ -233,9 +334,15 @@ on("tick", function()
     elseif not IsNuiFocused() and not input.overlay_busy() then
         if setup.key and time - askedAt > 1 and input.pressed(setup.key) then
             ask()
+        elseif prompt and input.pressed(setup.park) then
+            net.emit(E .. "act", "park")
         elseif setup.lock and input.pressed(setup.lock) then
             net.emit(E .. "lock")
         end
+    end
+    if time - standsAt >= 0.25 then
+        standsAt = time
+        stand()
     end
     if time - lookedAt >= 1 then
         lookedAt = time
@@ -256,6 +363,7 @@ end)
 
 -- The page was loaded again and shows nothing.
 on("nui_ready", function(again)
+    prompt = nil
     if again and open then
         ask()
     end
@@ -270,6 +378,13 @@ end)
 
 on("resource_stopping", function()
     close(true)
+    map.marks({})
+    for id in signs do
+        label.clear(id)
+    end
+    for id in rings do
+        marker.clear(id)
+    end
     if held then
         car.engine()
     end

@@ -190,3 +190,86 @@ test('nonsense from outside does no harm', () => withPage({}, async (p) => {
   for (const m of [null, 5, {}, { type: 'open' }, { type: 'data', data: { cars: 'x' } }, { type: 'near', id: 1 }, { type: 'say' }]) await p.tell(m);
   assert.match(await p.text('#car'), /You don't own a car yet/);
 }));
+
+// ------------------------------------------------------------- garages
+const at = (view, garage, more) => ({ towing: true, tow_after: 10, price: 250, cash: 500, bank: 100, view, garage, ...more });
+const HARBOR = { id: 1, name: 'Harbor Garage' }, LOT = { id: 9, name: 'Impound lot' };
+const stored = (c, more) => ({ ...c, state: 'garage', object: undefined, garage: 1, garage_name: 'Harbor Garage', since: now() - 600, metres: 3, ...more });
+const towed = (c, more) => ({ ...c, state: 'impound', object: undefined, garage: 9, garage_name: 'Impound lot', since: now() - 600, metres: 900, ...more });
+const NORTH = stored(BUFFALO, { garage: 2, garage_name: 'North Garage', metres: 2400 });
+const show = (p, cars, more) => p.tell({ type: 'open', data: { ...page(cars), ...more }, key: 'f6' });
+
+test('at a garage: what is in here first, and pulled out', () => withPage({}, async (p) => {
+  await show(p, [NORTH, towed(PHANTOM), stored(MULE), stored(GIVEN)], at('garage', HARBOR));
+  await p.shot('garage');
+  const list = await p.text('#list'), one = await p.text('#car');
+  assert.match(list, /You are at\s+Harbor Garage\s+Mule\s+ONX 4471\s+Here\s+Sabre\s+ONX 1180 · Marcus Reed's\s+Here\s+\/\/ Somewhere else\s+Coral Buffalo\s+ONX 2207\s+2 of 3\s+North Garage\s+Midnight Stanier\s+PHANTOM\s+1 of 1\s+Impounded/i);
+  assert.match(one, /Parked here\s+Mule\s+ONX 4471 · put away (today|yesterday) at \d\d:\d\d\s+Fuel\s+64%\s+Parked in\s+Harbor Garage\s+Keys out\s+1/i);
+  assert.match(one, /It comes out on the free spot outside, unlocked\.\s+Once it sits empty outside a garage for 10 minutes, it gets towed\./);
+  assert.match(await p.text('#keys'), /ENTER\s*pull it out/i);
+  await button(p, 'Pull it out').click();
+  assert.deepEqual(await p.sent(), [['/act', 'out', { id: 1 }]]);
+  await p.locator('#car').click({ position: { x: 5, y: 5 } });
+  await p.keyboard.press('ArrowDown'); assert.match(await p.text('#car'), /Sabre/i);
+  await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press('Enter');
+  assert.deepEqual(await p.sent(), [['/act', 'out', { id: 4 }]]);
+  await p.keyboard.press('ArrowDown');
+  await p.shot('garage_elsewhere');
+  assert.match(await p.text('#car'), /It's in North Garage\s+2\.4 km from here\. You have to go there to pull it out\./i);
+  assert.equal(await button(p, 'Pull it out').isDisabled(), true);
+  await p.keyboard.press('Enter'); assert.deepEqual(await p.sent(), [], 'not from here');
+  await button(p, 'Show North Garage on the map').click();
+  assert.deepEqual(await p.sent(), [['/act', 'map', { id: 3 }]]);
+  await p.tell({ type: 'close' }); await p.sent();
+  await show(p, [NORTH], at('garage', HARBOR));
+  await p.shot('garage_empty');
+  assert.match(await p.text('#car'), /Nothing of yours is in here\s+Drive a car you own, or have a key to, onto the garage spot to put it away\. F6 shows/i);
+}));
+
+test('at the impound lot: paying', () => withPage({}, async (p) => {
+  await show(p, [stored(MULE), towed(PHANTOM), towed(GIVEN)], at('impound', LOT));
+  await p.shot('impound');
+  assert.match(await p.text('#list'), /Impound lot\s+Midnight Stanier\s+PHANTOM\s+1 of 1\s+\$250/i);
+  const one = await p.text('#car');
+  assert.match(one, /Impounded\s+Midnight Stanier\s+PHANTOM · towed (today|yesterday)/i);
+  assert.match(one, /Left out for 10 minutes[\s\S]*To pay\s+\$250[\s\S]*Your cash\s+\$500\s+Your bank\s+\$100/i);
+  assert.equal(await button(p, 'Pay from the bank').isDisabled(), true);
+  await button(p, 'Pay with cash').click();
+  assert.deepEqual(await p.sent(), [['/act', 'pay', { id: 2, account: 'cash' }]]);
+  await p.locator('.row', { hasText: 'Sabre' }).click();
+  assert.equal(await button(p, 'Pay with cash').count(), 0, 'only its owner');
+  assert.match(await p.text('#car'), /Only the owner can get a car out/);
+  await p.tell({ type: 'close' });
+  await show(p, [towed(MULE)], at('impound', LOT, { cash: 5, bank: 6 }));
+  await p.shot('impound_broke');
+  assert.equal(await button(p, 'Pay with cash').isDisabled(), true);
+  assert.match(await p.text('#car'), /You don't have \$250 in cash or in the bank\. The car waits here\./);
+}));
+
+test('My cars: the tow truck, garages and the lot', () => withPage({}, async (p) => {
+  await show(p, [{ ...MULE, tow_in: 372 }, NORTH, towed(PHANTOM), stored(GIVEN)], at('cars'));
+  await p.shot('towed_in');
+  assert.match(await p.text('#list'), /Towed in 7 min[\s\S]*North Garage[\s\S]*Impounded/i);
+  assert.match(await p.text('#car'), /Sitting empty\s+Drive it, or put it in a garage, before the tow truck comes\.\s+Towed in\s+06:1[12]/i);
+  const clock = await p.text('#left'); await p.waitForTimeout(1600); assert.notEqual(await p.text('#left'), clock);
+  await button(p, 'Send a tow truck').click();
+  await p.shot('tow_lot');
+  assert.match(await p.text('#ask'), /It goes straight to the impound lot, and you get it back there for \$250\./);
+  await p.keyboard.press('Escape');
+  await p.locator('.row', { hasText: 'Coral' }).click(); await p.shot('in_garage');
+  assert.match(await p.text('#car'), /In North Garage\s+Go there to pull it out\./i);
+  assert.equal(await button(p, 'Send a tow truck').isDisabled(), true);
+  await button(p, 'Show the garage').click(); assert.deepEqual(await p.sent(), [['/act', 'map', { id: 3 }]]);
+  await p.locator('.row', { hasText: 'Stanier' }).click(); await p.shot('impounded');
+  assert.match(await p.text('#car'), /Towed (today|yesterday) at \d\d:\d\d\. Go to the impound lot to get it back\.\s+\$250/i);
+  assert.equal(await button(p, 'Show the impound lot').isEnabled(), true);
+  await p.locator('.row', { hasText: 'Sabre' }).click(); await p.shot('given_garage');
+  assert.match(await p.text('#car'), /In Harbor Garage/i);
+}));
+
+test('the key to press', () => withPage({}, async (p) => {
+  await p.tell({ type: 'close' });
+  await p.tell({ type: 'prompt', key: 'E', text: 'Put the Mule away' }); await p.shot('prompt');
+  assert.match(await p.text('#prompt'), /E\s*Put the Mule away/);
+  await p.tell({ type: 'prompt' }); assert.equal(await p.isVisible('#prompt'), false);
+}));

@@ -9,7 +9,17 @@ now = function() return clock end
 input = { overlay_busy = function() return overlay end, has_key = function(k) return #k <= 3 end,
     pressed = function(k) assert(k == string.lower(k)) return k == down end }
 ui = { notify = function(t) table.insert(told, t) end }
-map = { waypoint = function(x, y, z) point = { x, y, z } end }
+local marks, up, here, speed, left = {}, {}, nil, nil, 0
+map = { waypoint = function(x, y, z) point = { x, y, z } end, marks = function(l) marks = l end }
+local function shelf(most, check)
+    return { set = function(id, o) check(o) up[id] = o local n = 0 for k in up do if string.sub(k, 1, 4) == string.sub(id, 1, 4) then n += 1 end end assert(n <= most) end,
+        clear = function(id) assert(up[id], "took down what isn't there") up[id] = nil end }
+end
+label = shelf(32, function(o) assert(#o.text >= 1 and #o.text <= 64 and o.range <= 50 and o.size <= 1.5 and #o.colour == 3) end)
+marker = shelf(16, function(o) assert(o.kind == "cylinder" and o.colour == "green" and o.scale <= 10) end)
+me = function() return { id = 7, name = "Dana" } end
+player = function(id) assert(id == 7) return { pos = here } end
+seat = { leave = function() left += 1 end }
 target = { add = function(o) assert(o.kind == "car" and not o.car) table.insert(actions, o) return #actions end }
 entity_data = { get = function(o, k) return facts[o] and facts[o][k] end }
 car = {
@@ -17,6 +27,7 @@ car = {
     plate = function(o) return plates[o] end,
     fuel = function(o) return health[o] and 0.5 end,
     engine = function(k) engine = k return true end,
+    speed = function() return speed end,
 }
 SendNUIMessage = function(m) if not pageWorks then return false, "no page" end table.insert(shown, m) return true end
 SetNuiFocus = function(k) if k and not mouse then return false, "busy" end focus = k return true end
@@ -35,7 +46,7 @@ local function count(name) local n = 0 for _, m in sent do if m[1] == E .. name 
 hooks.resource_started()
 assert(sent[1][1] == E .. "hello" and #actions == 3)
 tick(1, "f6") assert(#sent == 1, "a key before the server named one")
-heard[E .. "setup"]({ key = "F6", lock = "U", command = "mycars", distance = 10 })
+heard[E .. "setup"]({ key = "F6", lock = "U", park = "E", command = "mycars", distance = 10 })
 
 -- The page: asked for with the key, shown when the server answers.
 tick(2, "f6") assert(count("open") == 1) tick(2.5, "f6") assert(count("open") == 1, "asked twice at once")
@@ -98,5 +109,33 @@ facts[8], health[8], plates[8] = { onyx_owned = true }, 1, "ONX 3"
 hooks.entity_data(8, "onyx_owned", true) tick(64) health[8] = nil tick(65) tick(66) assert(count("wrecked") == 3 and sent[#sent][2] == 8)
 facts[8] = nil tick(90) tick(91) tick(92) assert(count("wrecked") == 3)
 
-heard[E .. "engine"](false) tick(93) heard[E .. "open"](data())
-hooks.resource_stopping() assert(engine == nil and not focus)
+-- Garages: a mark each, and signs and rings only for what is near.
+local function spot(x) return { x = x, y = 0, z = 0, heading = 0, zone = 0 } end
+heard[E .. "garages"]("x") assert(#marks == 0)
+heard[E .. "garages"]({ { id = 1, kind = "garage", name = "Harbor Garage", x = 0, y = 0, z = 0, spots = { spot(10), spot(14) } },
+    { id = 2, kind = "impound", name = "Impound lot", x = 30, y = 0, z = 0, spots = { spot(36) } },
+    { id = 3, kind = "garage", name = "North Garage", x = 900, y = 0, z = 0, spots = { spot(905) } }, "x" })
+assert(#marks == 3 and marks[1].label == "Harbor Garage" and marks[1].colour == "teal" and marks[2].colour == "pink")
+tick(100) assert(next(up) == nil, "it isn't known where they are")
+here = { x = 0, y = 0, z = 0 } tick(101)
+assert(up.sign1.text == "HARBOR GARAGE" and up.sign2.text == "IMPOUND" and not up.sign3 and up["spot1.1"] and up["spot1.2"] and not up["spot2.1"])
+
+-- E: only at the wheel of a car they have a key for, slow, on a garage spot.
+local function asks() return last().type == "prompt" and last().text or nil end
+local function acts() return count("act") end
+heard[E .. "mine"]({ { 5, true } }) here = spot(10) speed = 0 tick(102) n = acts() tick(102.1, "e") assert(asks() == nil and acts() == n)
+heard[E .. "drives"](5, "Mule") tick(103) assert(asks() == "Put the Mule away" and last().key == "E")
+local many = #shown tick(104) assert(#shown == many, "said again")
+tick(104.1, "e") assert(acts() == n + 1 and sent[#sent][2] == "park")
+speed = 20 tick(105) assert(last().type == "prompt" and asks() == nil) tick(105.1, "e") assert(acts() == n + 1) speed = 0
+tick(106) assert(asks()) here = spot(25) tick(107) assert(asks() == nil) here = spot(36) tick(108) assert(asks() == nil, "not in the impound lot")
+here = spot(12) tick(109) assert(asks()) heard[E .. "mine"]({}) tick(110) assert(asks() == nil, "no key") heard[E .. "mine"]({ { 5, true } })
+tick(111) assert(asks()) heard[E .. "open"](data()) tick(112) assert(last().type == "prompt" and asks() == nil, "behind the page") heard[E .. "close"]()
+tick(113) assert(asks()) heard[E .. "leave"]() assert(left == 1) tick(114) assert(asks() == nil)
+-- No pages on this PC: in words, once.
+pageWorks = false n = #told heard[E .. "drives"](5, "Mule") tick(115) tick(116) assert(#told == n + 1 and told[#told] == "E: Put the Mule away") pageWorks = true
+heard[E .. "drives"]() tick(117)
+here = spot(500) tick(118) assert(next(up) == nil) here = spot(0) tick(119) assert(next(up))
+
+heard[E .. "engine"](false) tick(120) heard[E .. "open"](data())
+hooks.resource_stopping() assert(engine == nil and not focus and #marks == 0 and next(up) == nil)
