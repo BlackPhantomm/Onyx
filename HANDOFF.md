@@ -1,0 +1,39 @@
+# Handoff
+
+Onyx 0.6.0, branch `core-base`. Functions: docs/api.md. Tests: docs/testing.md.
+
+## Done
+- Core: players, money, jobs, staff ranks, shared data, log, permissions for scripts
+- Characters, 3 for each player, with their screen (`onyx_characters`)
+- Admin menu (`onyx_admin`), on, opens with F10 or `/admin`
+- Car lists in sections (`onyx_cars`), example script (`onyx_example`)
+
+All tests passed at 0.6.0: real server with test bots, pages in a browser.
+
+## Not tested in the game
+Nothing has been. Check first: both screens (mouse, keys, focus), holding players still
+while they pick, their own zone, and every admin action on a real player or car.
+The owner hasn't said yet whether the look of the two screens is right.
+
+## Decisions
+- Money, job and script data belong to the character. Staff ranks and bans to the player.
+- Old player data goes to the first character. Deleting only hides one, `/onyx restore`.
+- Start money for a player's first 3 characters only, at most 10 new ones a day.
+- Scripts must be allowed to change money, jobs or characters (`config/access.luau`).
+- Ranks come from the server's permissions, `onyx.rank.<name>`, never from names.
+- With XEL on the server, XEL keeps money, items, jobs and characters.
+- One car resource with sections. QBCore and Qbox before ESX, ESX only if asked.
+- Pages: map-table look, 1600x900 scaled, teal #2ee6c8, amber #ffb547, rose #ff5d7d.
+- The all-in-one HUD waits until the owner asks for it.
+
+## Chunks, in order
+1. Gangs: on the character, with ranks, like jobs
+2. Items through Phantom Inventory (its own repo, look there first)
+3. The game's own stores and ATMs with Onyx money
+4. Owned cars and keys. Wrecked one-of-ones take time to fix, never gone for good
+5. Garages
+6. Doors and the shared "who is nearby" check
+7. XEL: scripts written once work on both
+8. QBCore scripts, then Qbox
+9. Settings panel in the game
+10. Starter script, docs, release
