@@ -4,8 +4,7 @@ Created by BlckPhantom
 
 ![Onyx](docs/onyx-banner.jpg)
 
-A framework for [FasterMP](https://github.com/traidy2222/FasterMP) servers: a
-base that any server can run and any creator can build on.
+A framework base that any server can run and any creator can build on.
 
 **Status: design stage.** Nothing is built yet and there is no release date.
 
