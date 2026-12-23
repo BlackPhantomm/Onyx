@@ -2,7 +2,7 @@
 // FasterMP's own test bots join. Only the game is missing.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { appendFileSync, cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,14 +24,17 @@ export class Server {
     this.bots = [];
     const to = join(this.dir, 'resources');
     mkdirSync(to);
-    for (const name of ['onyx', 'onyx_cars', 'onyx_example']) cpSync(join(root, 'resources', name), join(to, name), { recursive: true });
+    for (const name of ['onyx', 'onyx_cars', 'onyx_example', 'onyx_admin']) cpSync(join(root, 'resources', name), join(to, name), { recursive: true });
     for (const name of ['onyx_test', 'onyx_fivem']) cpSync(join(here, 'resources', name), join(to, name), { recursive: true });
     cpSync(join(root, 'resources/onyx/sdk/onyx.luau'), join(to, 'onyx_test/onyx.luau'));
     for (const [from, name] of extra) cpSync(from, join(to, name), { recursive: true });
     writeFileSync(join(this.dir, 'server.toml'), '');
     // The scripts of the tests may do everything, unless a test says otherwise.
     appendFileSync(join(to, 'onyx/config/access.luau'),
-      '\nConfig.access.scripts = { onyx_test = { money = true, jobs = true }, onyx_fivem = { money = true } }\n');
+      '\nConfig.access.scripts = { onyx_test = { money = true, jobs = true }, onyx_fivem = { money = true }, onyx_admin = { money = true, jobs = true } }\n');
+    // The admin menu is off until its page is made.
+    const admin = join(to, 'onyx_admin/resource.toml');
+    writeFileSync(admin, readFileSync(admin, 'utf8').replace('autostart = false', ''));
     change?.(to);
   }
   async start() {

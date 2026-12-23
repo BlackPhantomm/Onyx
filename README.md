@@ -14,6 +14,7 @@ bots. It hasn't been tested in the game yet, and there is no release date.
 
 | Resource | |
 |---|---|
+| `resources/onyx_admin` | The admin menu. Not finished: the commands work, the page is still to be made, so it is off |
 | `resources/onyx` | The core: players, money, jobs, staff ranks, shared data and the log |
 | `resources/onyx_cars` | Car lists in sections: police, EMS, trucking, custom |
 | `resources/onyx_example` | A small script to copy. It doesn't start by itself |

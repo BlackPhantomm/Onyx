@@ -155,6 +155,6 @@ test('the example counts visits', () => withServer({}, async s => {
 
 test('the copies of the SDK are the same', () => {
   const read = f => readFileSync(join(root, 'resources', f), 'utf8');
-  assert.equal(read('onyx_example/onyx.luau'), read('onyx/sdk/onyx.luau'));
+  for (const name of ['onyx_example', 'onyx_admin']) assert.equal(read(`${name}/onyx.luau`), read('onyx/sdk/onyx.luau'));
 });
 });

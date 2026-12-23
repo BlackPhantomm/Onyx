@@ -14,6 +14,8 @@ Config.ranks = {
     { name = "helper", label = "Helper" },
     { name = "mod", label = "Moderator" },
     { name = "admin", label = "Admin" },
+    { name = "director", label = "Director" },
+    { name = "founder", label = "Founder" },
 }
 
 -- The lowest rank that can use /onyx.

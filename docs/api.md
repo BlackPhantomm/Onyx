@@ -166,6 +166,7 @@ chosen first, until then they give `nil, "loading"`.
 |---|---|
 | `player:IsStaff(rank?)` | |
 | `Onyx.IsStaff(source, rank?)` | `IsStaff, source, rank?` |
+| `Onyx.GetRanks()` | `GetRanks`: every rank, the lowest first, each with `name` and `label` |
 | | `GetRank, source` |
 
 With a rank, it means that rank or higher. A rank that doesn't exist is always
@@ -176,7 +177,8 @@ false. The console is source 0 and may do everything.
 | SDK, on the server | Call |
 |---|---|
 | `player:Log(category, text, data?)` | |
-| `Onyx.Log(category, text, source?, data?)` | `Log, category, text, { source?, data?, script? }` |
+| `Onyx.Log(category, text, source?, data?)` | `Log, category, text, { source?, data? }` |
+| `Onyx.GetLogs(count, fn)` | `GetLogs`: calls `fn(lines)` a moment later, the newest first, or `fn(nil, why)` |
 
 Staff read it with `/onyx logs`. Never log a player's key.
 

@@ -126,6 +126,26 @@ Api.GetPlayersByJob = Jobs.players
 Api.GetRank = Staff.rank
 Api.IsStaff = Staff.is
 
+-- Every rank there is, the lowest first: { { name, label }, ... }
+function Api.GetRanks()
+    return Config.ranks
+end
+
+-- The last lines of the log, the newest first, to fn(lines) or fn(nil, why). The
+-- database takes a moment, so this one can't answer at once.
+function Api.GetLogs(count, fn)
+    if not Core.ready then
+        return nil, "loading"
+    end
+    if type(count) ~= "number" or type(fn) ~= "function" then
+        return nil, "bad_value"
+    end
+    Store.readLogs(math.clamp(math.floor(count), 1, 200), function(rows, err)
+        pcall(fn, rows, err)   -- they may have stopped meanwhile
+    end)
+    return true
+end
+
 function Api.Log(category, text, info)
     info = type(info) == "table" and info or {}
     return Log.add(category, text, { source = info.source, data = info.data, script = invoking() })

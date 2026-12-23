@@ -15,5 +15,7 @@ Config.access = {
     -- You can also write them down here. What is here can't be changed by command.
     -- my_shop = { money = true, jobs = false },
     scripts = {
+        -- The admin menu: staff who may, change money and jobs with it.
+        onyx_admin = { money = true, jobs = true },
     },
 }

@@ -156,6 +156,16 @@ if SERVER then
         return ask("IsStaff", source, rank) == true
     end
 
+    -- Every rank, the lowest first: { { name, label }, ... }
+    function Onyx.GetRanks()
+        return ask("GetRanks") or {}
+    end
+
+    -- fn(lines) a moment later, the newest line first, or fn(nil, why).
+    function Onyx.GetLogs(count, fn)
+        return ask("GetLogs", count, fn)
+    end
+
     function Onyx.GetGlobal(key)
         return ask("GetGlobal", key)
     end
