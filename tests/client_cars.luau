@@ -1,0 +1,102 @@
+-- The cars' client.luau with a stand-in for the game. Run by tests/client.test.mjs,
+-- which puts client.luau where the line below says.
+local sent, shown, heard, hooks, pages, told, actions = {}, {}, {}, {}, {}, {}, {}
+local clock, focus, mouse, pageWorks, overlay, down = 0, false, true, true, false, nil
+local health, plates, facts, engine, point = {}, {}, {}, nil, nil
+net = { on = function(n, f) heard[n] = f end, emit = function(...) table.insert(sent, { ... }) end }
+on = function(n, f) hooks[n] = f end
+now = function() return clock end
+input = { overlay_busy = function() return overlay end, has_key = function(k) return #k <= 3 end,
+    pressed = function(k) assert(k == string.lower(k)) return k == down end }
+ui = { notify = function(t) table.insert(told, t) end }
+map = { waypoint = function(x, y, z) point = { x, y, z } end }
+target = { add = function(o) assert(o.kind == "car" and not o.car) table.insert(actions, o) return #actions end }
+entity_data = { get = function(o, k) return facts[o] and facts[o][k] end }
+car = {
+    health = function(o) return health[o] and { body = health[o], parts = 0 } end,
+    plate = function(o) return plates[o] end,
+    fuel = function(o) return health[o] and 0.5 end,
+    engine = function(k) engine = k return true end,
+}
+SendNUIMessage = function(m) if not pageWorks then return false, "no page" end table.insert(shown, m) return true end
+SetNuiFocus = function(k) if k and not mouse then return false, "busy" end focus = k return true end
+SetNuiFocusKeepInput = function() return true end
+IsNuiFocused = function() return focus end
+RegisterNUICallback = function(n, f) pages[n] = f end
+
+--CLIENT--
+
+local E = "onyx_cars:"
+local function cb() end
+local function last() return shown[#shown] end
+local function tick(t, key) clock, down = t, key hooks.tick() down = nil end
+local function count(name) local n = 0 for _, m in sent do if m[1] == E .. name then n += 1 end end return n end
+
+hooks.resource_started()
+assert(sent[1][1] == E .. "hello" and #actions == 3)
+tick(1, "f6") assert(#sent == 1, "a key before the server named one")
+heard[E .. "setup"]({ key = "F6", lock = "U", command = "mycars", distance = 10 })
+
+-- The page: asked for with the key, shown when the server answers.
+tick(2, "f6") assert(count("open") == 1) tick(2.5, "f6") assert(count("open") == 1, "asked twice at once")
+health[5] = 0.86
+local function data() return { cars = { { id = 1, object = 5, mine = true, fuel = 0.1 }, { id = 2, object = 6, mine = false, fuel = 0.2 }, { id = 3, mine = true } } } end
+heard[E .. "open"]("x") heard[E .. "open"]({}) assert(#shown == 0 and not focus)
+heard[E .. "open"](data())
+assert(focus and last().type == "open" and last().key == "f6" and last().give == nil)
+assert(last().data.cars[1].body == 0.86 and last().data.cars[1].fuel == 0.5)
+assert(last().data.cars[2].body == nil and last().data.cars[2].fuel == 0.2, "what the server knew")
+heard[E .. "data"](data()) assert(last().type == "data")
+heard[E .. "near"](1, { { id = 2, name = "Bob", metres = 2 } }) assert(last().type == "near" and #last().list == 1)
+pages.act({ name = "tow", data = { id = 1 } }, cb)
+assert(sent[#sent][1] == E .. "act" and sent[#sent][2] == "tow" and sent[#sent][3].id == 1)
+local n = #sent pages.act({ name = 5 }, cb) pages.act("x", cb) assert(#sent == n)
+heard[E .. "map"](1, 2, 3) assert(point[3] == 3) heard[E .. "map"]("a") assert(point[1] == 1)
+tick(4, "u") assert(count("lock") == 0, "locks while the page has the mouse")
+n = #sent hooks.nui_ready(false) assert(#sent == n) hooks.nui_ready(true) assert(count("open") == 2)
+pages.act({ name = "close" }, cb) assert(not focus and last().type == "close" and sent[#sent][2] == "close")
+n = #sent pages.act({ name = "tow", data = { id = 1 } }, cb) assert(#sent == n, "a click after closing")
+heard[E .. "open"](data()) heard[E .. "close"]() assert(not focus and #sent == n)
+
+-- The chat took the mouse: the page goes, and the server hears it.
+heard[E .. "open"](data()) focus = false tick(5) tick(5.3) assert(count("act") == 2) tick(5.8) assert(count("act") == 3 and last().type == "close")
+overlay = true tick(8, "f6") tick(8, "u") assert(count("open") == 2 and count("lock") == 0, "keys while typing") overlay = false
+tick(9, "u") assert(count("lock") == 1 and sent[#sent][2] == nil)
+
+-- Another window has the mouse, or this PC shows no pages.
+mouse = false heard[E .. "open"](data()) assert(not focus and #told == 1) mouse = true
+pageWorks = false heard[E .. "open"](data()) assert(not focus and sent[#sent][1] == E .. "chat")
+heard[E .. "say"]("ok", "Mule locked.") assert(told[2] == "Mule locked.") pageWorks = true
+heard[E .. "say"]("ok", "Mule locked.") assert(#told == 2 and last().type == "say" and last().tone == "ok")
+
+-- Left Alt: only on cars they have a key for, one of Lock and Unlock.
+local function shows(o) local list = {} for id, a in actions do if hooks.target_check(id, { car = o }) ~= false then table.insert(list, a.label) end end return table.concat(list, ", ") end
+heard[E .. "mine"]({ { 5, true }, { 6, false }, "x" })
+facts[5] = { locked = true }
+assert(shows(5) == "Unlock, Give a key", shows(5)) assert(shows(6) == "Lock", shows(6))
+assert(shows(7) == "" and shows(nil) == "", "a car without a key")
+assert(hooks.target_check(99, { car = 5 }) == nil, "another script's action")
+hooks.target_selected(1, { car = 5 }) assert(sent[#sent][1] == E .. "lock" and sent[#sent][2] == 5)
+hooks.target_selected(3, { car = 5 }) assert(sent[#sent][1] == E .. "open")
+heard[E .. "open"](data()) assert(last().give == 1) heard[E .. "open"](data()) assert(last().give == nil, "asked twice")
+heard[E .. "close"]()
+
+-- The engine: held off without a key, let go of once.
+heard[E .. "engine"](true) tick(20) assert(engine == nil)
+heard[E .. "engine"](false) tick(21) assert(engine == false)
+heard[E .. "engine"](true) assert(engine == nil) tick(22) assert(engine == nil)
+
+-- Wrecks: whole before, no health now, still there.
+health[5], plates[5] = 1, "ONX 1"
+tick(31) health[5] = nil tick(32) assert(count("wrecked") == 0, "too soon") tick(33)
+assert(count("wrecked") == 1 and sent[#sent][2] == 5) tick(34) tick(35) assert(count("wrecked") == 1) tick(44) assert(count("wrecked") == 2)
+plates[5] = nil tick(45) tick(60) assert(count("wrecked") == 2)
+-- Never seen whole, or gone out of sight: no wreck.
+plates[6] = "ONX 2" tick(61) tick(62) tick(63) assert(count("wrecked") == 2)
+-- Somebody else's car counts too, and is forgotten when it goes.
+facts[8], health[8], plates[8] = { onyx_owned = true }, 1, "ONX 3"
+hooks.entity_data(8, "onyx_owned", true) tick(64) health[8] = nil tick(65) tick(66) assert(count("wrecked") == 3 and sent[#sent][2] == 8)
+facts[8] = nil tick(90) tick(91) tick(92) assert(count("wrecked") == 3)
+
+heard[E .. "engine"](false) tick(93) heard[E .. "open"](data())
+hooks.resource_stopping() assert(engine == nil and not focus)

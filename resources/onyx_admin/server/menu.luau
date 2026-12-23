@@ -1,6 +1,7 @@
 -- What the menu shows, and the clicks that come back from it.
 local lines = {}   -- the end of Onyx's log, the newest first
 local MOST = 60
+local numbered = {}  -- the names of the numbered cars
 
 on("onyx:log", function(line)
     if type(line) ~= "table" then
@@ -35,6 +36,7 @@ on("resource_started", readLog)
 
 local function playerList(source)
     local money, jobs, gangs = Admin.can(source, "money"), Admin.can(source, "job"), Admin.can(source, "gang")
+    local owned = Admin.can(source, "car_bring")
     local choosing = Onyx.GetChoosing()
     local list = {}
     for _, p in players() do
@@ -49,6 +51,16 @@ local function playerList(source)
             choosing = table.find(choosing, p.id) ~= nil,
             above = p.id ~= source and Admin.level(p.id) >= Admin.level(source),
         }
+        if owned then
+            local all = call("onyx_cars", "GetCars", p.id)
+            local cars = all and {}
+            for _, car in all or {} do
+                table.insert(cars, { id = car.id, label = car.label, plate = car.plate, number = car.number, count = car.count,
+                    state = car.state, locked = car.locked, metres = car.metres,
+                    minutes = car.ready_in and math.max(math.ceil(car.ready_in / 60), 1) or nil })
+            end
+            entry.owned = cars
+        end
         if money then
             entry.money = call("onyx", "GetMoney", p.id)
         end
@@ -83,6 +95,14 @@ local function data(source)
         on = { noclip = state.noclip == true, invisible = state.invisible == true, spectate = spectating(source) },
         can = can, players = playerList(source),
     }
+    if can.car_spawn then
+        -- How many of a numbered car are left, by name.
+        out.left = {}
+        for _, name in numbered do
+            out.left[name] = call("onyx_cars", "GetLeft", name)
+        end
+        out.plate = call("onyx_cars", "GetFreePlate")   -- nil while cars can't be owned
+    end
     if can.world then
         local w = world.get()
         out.world = { hour = w.hour, minute = w.minute, weather = w.weather, cycle = w.cycle, traffic = w.traffic, people = w.people,
@@ -107,10 +127,14 @@ end
 -- What doesn't change while the menu is open is sent once.
 local function lists()
     local cars = {}
+    numbered = {}
     for _, section in call("onyx_cars", "GetSections") or {} do
         local list = {}
         for _, car in call("onyx_cars", "GetSection", section.name) or {} do
-            table.insert(list, { name = car.name, label = car.label })
+            table.insert(list, { name = car.name, label = car.label, count = car.count })
+            if car.count then
+                table.insert(numbered, car.name)
+            end
         end
         table.insert(cars, { label = section.label, cars = list })
     end
@@ -122,7 +146,8 @@ function Admin.open(source)
     if not Admin.can(source, "players") then
         return false, "You are not staff here."
     end
-    net.emit(source, "onyx_admin:open", data(source), lists())
+    local list = lists()   -- first: it finds the numbered cars
+    net.emit(source, "onyx_admin:open", data(source), list)
     return true
 end
 

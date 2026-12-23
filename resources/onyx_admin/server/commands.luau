@@ -104,6 +104,17 @@ command("acar", "car_spawn", "<player> <car>", "Staff: a car for a player", abou
 end))
 command("arepair", "car_repair", "<player>", "Staff: repair their car", about())
 command("aflip", "car_flip", "<player>", "Staff: put their car on its wheels", about())
+command("alook", "car_look", "<player>", "Staff: write their car's look in the server log", about())
+command("akeep", "car_keep", "<player> <car> <why>", "Staff: a car for a player to keep", about(function(args)
+    return { model = args[2], reason = rest(args, 3) }
+end))
+-- The plate without its space: ONX4471.
+local function byPlate(args)
+    return { plate = args[2], reason = rest(args, 3) }
+end
+command("atakecar", "car_take", "<player> <plate> <why>", "Staff: take a car they own away", about(byPlate))
+command("abringcar", "car_bring", "<player> <plate>", "Staff: bring a car they own to them", about(byPlate))
+command("afixcar", "car_fix", "<player> <plate>", "Staff: finish the repair of a car they own", about(byPlate))
 command("adelcar", "car_delete", "<player>", "Staff: remove their car", about())
 command("aworld", "world", "time|weather|traffic|people|cops|nameplates <value>", "Staff: time, weather, crowds", function(args)
     local value = args[2]

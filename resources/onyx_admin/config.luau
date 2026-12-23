@@ -23,7 +23,7 @@ Config = {
         kick = "mod",
         ban = "mod",             -- also unban, and the list of bans
         announce = "mod",
-        car = "mod",             -- repair, flip, delete, spawn
+        car = "mod",             -- repair, flip, delete, spawn, bring one they own
         noclip = "mod",
         invisible = "mod",
         disarm = "admin",
@@ -33,6 +33,7 @@ Config = {
         log = "admin",
         job = "admin",
         gang = "admin",
+        own_car = "admin",       -- give a car to keep, take it away, finish its repair
         money = "director",
         restart = "director",
     },
@@ -50,6 +51,7 @@ Config = {
     reason = {
         bring = true, freeze = true, wanted = true, kick = true, ban = true,
         disarm = true, godmode = true, money = true, job = true, gang = true, restart = true,
+        car_keep = true, car_take = true,
     },
 
     -- Reasons that staff can pick with one click. They can always type their own.

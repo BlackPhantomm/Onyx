@@ -18,7 +18,7 @@ after(() => browser.close());
 
 const NOW = 1798040000;
 const ALL = ['duty', 'noclip', 'invisible', 'spectate', 'unspectate', 'goto', 'bring', 'message', 'freeze', 'unfreeze', 'heal', 'godmode', 'disarm', 'skin', 'wanted',
-  'money', 'job', 'gang', 'kick', 'ban', 'unban', 'car_repair', 'car_flip', 'car_delete', 'car_spawn', 'world', 'announce', 'restart', 'log'];
+  'money', 'job', 'gang', 'kick', 'ban', 'unban', 'car_repair', 'car_flip', 'car_delete', 'car_spawn', 'car_look', 'car_keep', 'car_take', 'car_bring', 'car_fix', 'world', 'announce', 'restart', 'log'];
 const grades = (...l) => l.map((label, level) => ({ level, label, pay: 100, boss: false }));
 const JOBS = [['unemployed', 'Unemployed', grades('None')], ['police', 'Police', grades('Cadet', 'Officer', 'Sergeant', 'Lieutenant', 'Chief')], ['ems', 'EMS', grades('Trainee', 'Paramedic', 'Doctor', 'Chief')], ['trucker', 'Trucker', grades('Driver', 'Long haul')], ['taxi', 'Taxi', grades('Driver')]]
   .map(([name, label, g]) => ({ name, label, grades: g }));
@@ -38,7 +38,7 @@ const car = (name, label) => ({ name, label });
 const LISTS = {
   cars: [{ label: 'Police', cars: [car('policestanier', 'Police Stanier'), car('policebuffalo', 'Police Buffalo'), car('policegranger', 'Police Granger'), car('policeriot', 'Police Riot')] }, { label: 'EMS', cars: [car('ambulance', 'Ambulance'), car('firetruck', 'Fire Truck')] }, { label: 'Custom', cars: {} }],
   jobs: JOBS, gangs: GANGS, weathers: ['sunny', 'clear', 'clouds', 'overcast', 'fog', 'drizzle', 'rain', 'thunder', 'hurricane', 'none', 'cycle'],
-  reason: { bring: true, freeze: true, wanted: true, kick: true, ban: true, disarm: true, godmode: true, money: true, job: true, gang: true, restart: true },
+  reason: { bring: true, freeze: true, wanted: true, kick: true, ban: true, disarm: true, godmode: true, money: true, job: true, gang: true, restart: true, car_keep: true, car_take: true },
   quick: ['Cheating', 'Killing for no reason', 'Ramming with a car', 'Rude in chat', 'Breaking the rules'], colours: { teal: '#2ee6c8', amber: '#ffb547', rose: '#ff5d7d' }, key: 'f10',
 };
 const DATA = {
@@ -125,6 +125,41 @@ test('the gang box only for who may, and only when there are gangs', async () =>
   await look({ can: { ...DATA.can, gang: false } }, LISTS, ['// Money', '// Job']);
   for (const gangs of [[GANGS[0]], {}, undefined]) await look({}, { ...LISTS, gangs }, ['// Money', '// Job']);
   await look({ can: { gang: true } }, LISTS, ['// Gang']);
+});
+
+// Dez owns two cars, one of them numbered and in repair.
+const OWNED = [{ id: 11, label: 'Mule', plate: 'ONX 4471', state: 'out', locked: true, metres: 180 }, { id: 12, label: 'Midnight Stanier', plate: 'PHANTOM', state: 'wreck', locked: true, number: 1, count: 1, minutes: 42 }];
+const OWNS = {
+  data: { players: PLAYERS.map((p) => ({ ...p, owned: p.id === 8 ? OWNED : {} })), plate: 'ONX 9026', left: { stanier: 0, coral: 1 } },
+  lists: { ...LISTS, cars: [{ label: 'Trucks', cars: [car('hauler', 'Hauler'), car('packer', 'Packer'), car('mule', 'Mule'), car('benson', 'Benson')] },
+    { label: 'Custom', cars: [{ ...car('stanier', 'Midnight Stanier'), count: 1 }, { ...car('coral', 'Coral Buffalo'), count: 3 }] }] },
+};
+const snap = async (p, name) => { if (shots) { await p.waitForTimeout(400); await p.screenshot({ path: `${shots}/${name}.png` }); } };
+
+test('the cars they own, and a car to keep', () => withPage(OWNS, async (p) => {
+  await p.click('#p8'); await p.tab('Cars'); await snap(p, 'owned');
+  const rows = p.locator('.line.own'); assert.equal(await rows.count(), 2);
+  assert.match(await rows.nth(0).innerText(), /Mule\s+ONX 4471 · locked, 180 m from them/); assert.match(await rows.nth(1).innerText(), /Midnight Stanier\s*1 of 1\s+PHANTOM · in repair, 42 min left/i);
+  await rows.nth(0).locator('button:text-is("Bring")').click(); await rows.nth(1).locator('button:text-is("Finish repair")').click(); await p.tile('Write down its look');
+  assert.deepEqual(await p.sent(), [['car_bring', { target: 8, id: 11 }], ['car_fix', { target: 8, id: 12 }], ['car_look', { target: 8 }]]);
+  await rows.nth(1).locator('button:text-is("Take away")').click(); await snap(p, 'owned_take');
+  assert.match(await p.innerText('#ask'), /Dez · PHANTOM[^]*Take the Midnight Stanier away\?[^]*1 of 1 is free again/i); assert.ok(await p.isDisabled('#ask .main'));
+  await p.fill('#why', 'Glitched it'); await p.click('#ask .main'); assert.deepEqual(await p.sent(), [['car_take', { target: 8, id: 12, reason: 'Glitched it' }]]);
+
+  await p.tile('Coral Buffalo · 1 of 3 left'); assert.deepEqual(await p.sent(), [['car_spawn', { target: 8, model: 'coral' }]]);
+  await p.tile('To keep'); assert.equal(await p.locator('#f-model').count(), 0); await p.tile('Benson');
+  assert.match(await p.innerText('#ask'), /For Dez[^]*A Benson to keep\?/i); assert.equal(await p.getAttribute('#plate', 'placeholder'), 'ONX 9026');
+  await p.fill('#why', 'Won the drag race event'); await snap(p, 'owned_keep'); await p.keyboard.press('Enter');
+  await p.tile('Midnight Stanier · taken'); await p.fill('#plate', ' NOVA 1 '); await p.fill('#why', 'x'); await p.click('#ask .main');
+  assert.deepEqual(await p.sent(), [['car_keep', { target: 8, model: 'benson', reason: 'Won the drag race event' }], ['car_keep', { target: 8, model: 'stanier', reason: 'x', plate: 'NOVA 1' }]]);
+  await p.click('#p5'); assert.match(await p.innerText('#main'), /They own no car\./);
+}));
+
+test('owned cars are not shown without the right, or while cars cannot be owned', async () => {
+  await withPage({}, async (p) => { await p.click('#p8'); await p.tab('Cars'); assert.doesNotMatch(await p.innerText('#main'), /they own|to keep/i); });
+  await withPage({ ...OWNS, data: { ...OWNS.data, can: { ...DATA.can, car_keep: false, car_take: false, car_fix: false } } }, async (p) => {
+    await p.click('#p8'); await p.tab('Cars'); assert.match(await p.innerText('#main'), /Cars they own/i); assert.doesNotMatch(await p.innerText('#main'), /take away|to keep|finish repair/i);
+  });
 });
 
 test('the gang is on their card, when they have one', () => withPage({}, async (p) => {

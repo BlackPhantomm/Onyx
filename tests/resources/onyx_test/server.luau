@@ -651,6 +651,109 @@ function steps.noitems(name)
     same(p:GetMoney("cash"), 500, "nothing paid")
 end
 
+-- ------------------------------------------------------------- owned cars
+
+local function cars(name, ...)
+    return call("onyx_cars", name, ...)
+end
+-- The first car of theirs with that name.
+local function carOf(who, name)
+    for _, car in cars("GetCars", byName(who).source) do
+        if car.name == name then
+            return car
+        end
+    end
+    return nil
+end
+
+function steps.givecar(who, name)
+    local car, why = cars("GiveCar", byName(who).source, name)
+    if not car then
+        error(why, 0)
+    end
+    same(cars("GetOwnedCar", car.id).plate, car.plate, "by id")
+    same(cars("GetCarByPlate", string.lower(car.plate)).id, car.id, "by plate")
+    same(cars("GetCarByObject", car.object).id, car.id, "by object")
+    same({ car.name, car.state, car.locked, car.owner_name }, { name, "out", false, `{who} Tester` }, "the car")
+end
+function steps.nogive(who, name)
+    local _, why = cars("GiveCar", byName(who).source, name)
+    error(why or "given", 0)
+end
+function steps.takecar(who, name)
+    local car = carOf(who, name)
+    same(cars("TakeCar", car.id, { text = "Staff took it." }).id, car.id)
+    same(carOf(who, name), nil, "still theirs")
+end
+function steps.carkeys(a, b)
+    local p, q, car = byName(a), byName(b), carOf(a, "mule")
+    same(cars("HasKey", p.source, car.object), true, "owner")
+    same(cars("HasKey", q.source, car.object), false, "no key yet")
+    same(cars("GiveKey", car.id, q.source), true, "given")
+    refuses("has_key", cars("GiveKey", car.id, q.source))
+    refuses("is_owner", cars("GiveKey", car.id, p.source))
+    refuses("not_loaded", cars("GiveKey", car.id, 99))
+    same(cars("HasKey", q.source, car.object), true, "has key")
+    same(#cars("GetCars", q.source), 0, "not their car")
+    same(cars("TakeKey", car.id, q.source), true, "taken")
+    refuses("no_key", cars("TakeKey", car.id, q.source))
+    same(cars("HasKey", q.source, car.object), false, "gone")
+    same(cars("GiveKey", car.id, q.source), true, "again")
+end
+function steps.carwrong(who)
+    local source, car = byName(who).source, carOf(who, "mule")
+    refuses("no_such_car", cars("GiveCar", source, "nope"))
+    refuses("bad_value", cars("GiveCar", source, 5))
+    refuses("bad_plate", cars("GiveCar", source, "mule", { plate = "much too long" }))
+    refuses("plate_taken", cars("GiveCar", source, "mule", { plate = string.lower(car.plate) }))
+    refuses("bad_place", cars("GiveCar", source, "mule", { x = 1, y = 0 / 0, z = 3 }))
+    refuses("not_loaded", cars("GiveCar", 99, "mule"))
+    refuses("no_such_car", cars("TakeCar", 99))
+    refuses("no_such_car", cars("TakeCar", "1"))
+    refuses("bad_value", cars("SetLocked", car.id, "yes"))
+    refuses("bad_value", cars("SendToRepair", car.id, -1))
+    refuses("bad_value", cars("SendToRepair", car.id, 99999))
+    refuses("not_in_repair", cars("RepairCar", car.id))
+    same(#cars("GetCars", source), 1, "nothing was given")
+end
+function steps.carshop(who, name)
+    local car = carOf(who, name)
+    same(cars("SetLocked", car.id, true), true, "locked")
+    same(car_locked(car.object), true, "in the world")
+    same(cars("SendToRepair", car.id, 5), true, "to the shop")
+    local now = cars("GetOwnedCar", car.id)
+    same({ now.state, now.object or "gone", now.ready_in > 290 }, { "tow", "gone", true }, "in the shop")
+    refuses("in_repair", cars("SendToRepair", car.id, 5))
+    refuses("in_repair", cars("SetLocked", car.id, false))
+    refuses("in_repair", cars("BringCar", car.id, byName(who).source))
+    refuses("in_repair", cars("SendHome", car.id))
+    same(cars("RepairCar", car.id), true, "out again")
+    now = cars("GetOwnedCar", car.id)
+    same({ now.state, now.locked, car_locked(now.object) }, { "out", true, true }, "back, locked")
+end
+function steps.bringcar(who, name)
+    local car = carOf(who, name)
+    same(cars("BringCar", car.id, byName(who).source), true, "brought")
+    same(cars("GetOwnedCar", car.id).object ~= nil, true, "in the world")
+    same(cars("SendHome", car.id), true, "home")
+end
+function steps.carsthere(who, plate)
+    -- plate is "ONX", its number is lost on the way: a step gets two words.
+    local list = cars("GetCars", byName(who).source)
+    same({ #list, string.sub(list[1].plate, 1, 3), list[1].locked }, { 1, plate, true })
+end
+function steps.nocars(who)
+    local source = byName(who).source
+    refuses("not_allowed", cars("GiveCar", source, "mule"))
+    refuses("not_allowed", cars("TakeCar", 1))
+    refuses("not_allowed", cars("SetLocked", 1, true))
+    same(#cars("GetCars", source), 0)
+end
+function steps.xelcars(who)
+    refuses("xel_keeps_it", cars("GiveCar", byName(who).source, "mule"))
+    refuses("xel_keeps_it", cars("GetCars", byName(who).source))
+end
+
 register_command("t", function(source, args)
     if source ~= 0 then
         return

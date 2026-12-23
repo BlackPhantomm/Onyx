@@ -142,7 +142,7 @@ on("resource_started", function() Onyx.IsAllowed("money") end)
 
 | SDK, on the server | Call | Gives |
 |---|---|---|
-| `Onyx.IsAllowed(right)` | `IsAllowed, right` | true or false, for `"money"`, `"jobs"`, `"gangs"`, `"items"` or `"characters"` |
+| `Onyx.IsAllowed(right)` | `IsAllowed, right` | true or false, for `"money"`, `"jobs"`, `"gangs"`, `"items"`, `"characters"` or `"cars"` |
 
 FasterMP tells Onyx which script is calling. The log has that name, and a script
 can't give another one's.
@@ -334,7 +334,51 @@ player events themselves have the player's `source` in front.
 |---|---|
 | `call("onyx_cars", "GetSections")` | `{ name, label, count }` of each |
 | `call("onyx_cars", "GetSection", name)` | Its cars |
-| `call("onyx_cars", "GetCar", name)` | `{ name, label, model, price, section }` |
+| `call("onyx_cars", "GetCar", name)` | `{ name, label, model, price, section }`, and `count` when only so many exist |
+
+### Cars somebody owns
+
+An owned car belongs to a character. It is saved, stands where it was left, and is
+never deleted: a wreck goes to the repair shop and comes back. `id` is its number for
+good, `object` the car in the world, as in `player(source).car.object`.
+
+Reading is open to every script. All of it is `call("onyx_cars", ...)`:
+
+| Call | Gives |
+|---|---|
+| `"GetCars", source` | The cars that player owns, each with `metres` from them |
+| `"GetOwnedCar", id`, `"GetCarByPlate", plate`, `"GetCarByObject", object` | One car, or nil |
+| `"HasKey", source, object` | true or false. Owners always have one |
+| `"GetLeft", name` | How many of a numbered car are left, nil when it isn't numbered |
+| `"GetFreePlate"` | The next free plate |
+
+A car is `{ id, name, label, plate, model, section, section_label, number, count, owner,
+owner_name, state, locked, object, since, ready_in }`. `state` is `"out"`, or `"wreck"` or
+`"tow"` while it is in repair, with `ready_in` in seconds. `number` and `count` are the
+1 of 3.
+
+These need the right `cars` and are written to the log:
+
+| Call | |
+|---|---|
+| `"GiveCar", source, name, options?` | A car to keep. Options: `plate`, `quiet`, and `x, y, z, heading, zone` for where it stands. Gives the car |
+| `"TakeCar", id, { text }?` | They stop owning it and all keys stop working. A numbered car is free again. `text` tells them |
+| `"GiveKey", id, source`, `"TakeKey", id, source` | |
+| `"SetLocked", id, true` | |
+| `"BringCar", id, source` | Next to that player. Not while someone is in it |
+| `"SendHome", id` | Back to where it was last parked |
+| `"SendToRepair", id, minutes?` | As the tow truck does |
+| `"RepairCar", id` | Out of the shop at once |
+
+```lua
+local car, why = call("onyx_cars", "GiveCar", source, "mule", { plate = "MOVERS" })
+if not car then
+    return ui.notify(source, why == "none_left" and "Sold out." or "That didn't work.")
+end
+```
+
+If the car costs money, take it first and give it back when `car` is nil.
+With XEL on the server, all of this gives `xel_keeps_it`.
 
 ## Reasons
 
@@ -350,7 +394,7 @@ player events themselves have the player's `source` in front.
 | `not_a_number` | `Add` on something else, or with something else |
 | `out_of_range` | `Add` would go past `min` or `max` |
 | `not_allowed` | The owner hasn't allowed your script to change this |
-| `no_such_right` | It is `"money"`, `"jobs"`, `"gangs"`, `"items"` or `"characters"` |
+| `no_such_right` | It is `"money"`, `"jobs"`, `"gangs"`, `"items"`, `"characters"` or `"cars"` |
 | `reserved` | Onyx's own: `money`, `job`, `gang` and `character` have their own functions |
 | `bad_amount` | Not a whole number above 0 |
 | `not_enough`, `too_much` | An account holds 0 to 1,000,000,000,000 |
@@ -375,7 +419,12 @@ player events themselves have the player's `source` in front.
 | `sync_failed` | FasterMP refused to send it. The value didn't change |
 | `bad_category`, `bad_text` | For the log |
 | `no_such_rank` | From the call `IsStaff`, next to false |
-| `no_such_section`, `no_such_car` | From `onyx_cars` |
+| `no_such_section`, `no_such_car` | From `onyx_cars`, and the ones below |
+| `none_left` | Every one of that numbered car is owned |
+| `bad_plate`, `plate_taken`, `no_plates_left` | A plate is 1 to 8 letters, digits and spaces |
+| `bad_place`, `no_place` | Not numbers, or FasterMP has no place for the car yet, such as right after joining |
+| `in_repair`, `not_in_repair`, `somebody_inside` | |
+| `has_key`, `is_owner`, `no_key`, `too_many_keys` | At most 20 keys for a car |
 
 If Onyx isn't running, `call` gives `nil` and FasterMP's own words.
 FasterMP keeps at most 64 values on a player for all scripts together, synced

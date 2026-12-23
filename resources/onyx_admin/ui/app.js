@@ -10,7 +10,7 @@
   let data = {}, lists = {};
   let chosen = null, last = {};          // the player, and how they were last seen
   // What is being typed or picked. It outlives the block it is shown in.
-  const form = { find: '', amount: '', account: '', job: '', jobGrade: 0, gang: '', gangGrade: 0, model: '', say: '', script: '', words: '', kind: '' };
+  const form = { find: '', amount: '', account: '', job: '', jobGrade: 0, gang: '', gangGrade: 0, model: '', say: '', script: '', words: '', kind: '', keep: false };
 
   function post(name, body = {}) {
     fetch('/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => { /* the game is gone */ });
@@ -84,7 +84,7 @@
   const off = () => data.duty === false;
   const target = () => arr(data.players).find((p) => p.id === chosen);
   // Only for a player of a lower rank. The server says no as well.
-  const ABOVE = new Set(['spectate', 'bring', 'freeze', 'unfreeze', 'godmode', 'disarm', 'skin', 'wanted', 'money', 'job', 'gang', 'kick', 'ban', 'car_delete']);
+  const ABOVE = new Set(['spectate', 'bring', 'freeze', 'unfreeze', 'godmode', 'disarm', 'skin', 'wanted', 'money', 'job', 'gang', 'kick', 'ban', 'car_delete', 'car_keep', 'car_take']);
   const blocked = (name) => {
     const p = target();
     return off() ? 'You are off duty' : !p ? 'They left' : p.above && ABOVE.has(name) ? 'They have your rank or a higher one' : '';
@@ -108,19 +108,20 @@
     gang: 'Change the gang of %s',
     car_delete: 'Remove the car of %s', unban: 'Let %s back in', restart: 'Restart %s',
   };
-  const HURTS = new Set(['kick', 'ban', 'disarm', 'car_delete', 'restart']);
+  const HURTS = new Set(['kick', 'ban', 'disarm', 'car_delete', 'car_take', 'restart']);
   const HOURS = [[1, '1 hour'], [6, '6 hours'], [24, '1 day'], [72, '3 days'], [168, '1 week'], [720, '30 days'], [8760, '1 year'], [0, 'For good']];
   let asking = null;
 
-  function ask({ name, data: d, who, text, field, extra }) {
+  // own = { small, title, plate }: a window with its own words and a label above each field.
+  function ask({ name, data: d, who, text, field, extra, own }) {
     const box = $('#ask'), f = el('form', 'in ' + (HURTS.has(name) ? 'rose' : 'teal'));
     const wants = name !== 'unban' && (field || (lists.reason || {})[name]);
     asking = { was: document.activeElement && document.activeElement.id };
-    let hours = null, i = null;
-    const yes = button('btn main', null, { message: 'Send', unban: 'Let them in', kick: 'Kick', ban: 'Ban', restart: 'Restart', car_delete: 'Remove' }[name] || 'Do it');
+    let hours = null, i = null, plate = null;
+    const yes = button('btn main', null, { message: 'Send', unban: 'Let them in', kick: 'Kick', ban: 'Ban', restart: 'Restart', car_delete: 'Remove', car_keep: 'Give the car', car_take: 'Take it away' }[name] || 'Do it');
     yes.type = 'submit';
     const check = () => { yes.disabled = (name === 'ban' && hours === null) || (!!wants && !i.value.trim()); };
-    f.append(el('small', '', '// ' + (HURTS.has(name) ? 'Are you sure' : 'Staff')), el('h2', '', (TITLES[name] || upper(name)).replace('%s', () => who || last.name || 'them')));
+    f.append(el('small', '', '// ' + (own ? own.small : HURTS.has(name) ? 'Are you sure' : 'Staff')), el('h2', '', own ? own.title : (TITLES[name] || upper(name)).replace('%s', () => who || last.name || 'them')));
     if (text) f.append(el('p', '', text));
     if (name === 'ban') {
       const c = el('div', 'chips');
@@ -132,7 +133,16 @@
       f.append(c);
     }
     if (extra) f.append(extra);
-    if (wants) {
+    const labeled = (label, id, max, hint) => {
+      const box = el('input'); box.type = 'text'; box.maxLength = max; box.autocomplete = 'off'; box.spellcheck = false; box.placeholder = hint; box.id = id;
+      const holds = el('span', 'field', box);
+      f.append(label ? el('label', 'named', label, holds) : el('label', '', holds));
+      return box;
+    };
+    if (own && own.plate) plate = labeled('Plate, or leave it empty for the next free one', 'plate', 8, own.plate);
+    if (wants && own) {
+      i = labeled('Why (goes in the log)', 'why', 160, 'Reason'); i.oninput = check;
+    } else if (wants) {
       const quick = name === 'message' || name === 'skin' ? [] : arr(lists.quick);
       if (quick.length) f.append(el('div', 'chips', ...quick.map((q) => button('chip', () => { i.value = q; i.focus(); check(); }, q))));
       i = el('input'); i.type = 'text'; i.maxLength = 160; i.autocomplete = 'off'; i.spellcheck = false; i.placeholder = field || 'Why? It goes in the log'; i.id = 'why'; i.oninput = check;
@@ -145,10 +155,11 @@
       const out = { ...d };
       if (i) out[name === 'skin' ? 'model' : 'reason'] = i.value.trim();
       if (hours !== null) out.hours = hours;
+      if (plate && plate.value.trim()) out.plate = plate.value.trim();
       shutAsk(); act(name, out);
     };
     box.replaceChildren(f); box.hidden = false;
-    check(); (i || yes).focus();
+    check(); (plate || i || yes).focus();
   }
   function shutAsk() {
     $('#ask').hidden = true; $('#ask').replaceChildren();
@@ -294,19 +305,49 @@
         why || !j || (has && has.name === j.name && has.grade === grade ? 'They have it' : ''))));
   }
 
+  const an = (label) => (/^[aeiou]/i.test(label) ? 'an ' : 'a ') + label;
+
+  // One car they own.
+  function ownedRow(p, c) {
+    const t = { target: p.id, id: c.id }, shop = c.state !== 'out';
+    const where = shop ? `in repair, ${c.minutes || 1} min left` : (c.locked ? 'locked' : 'unlocked') + (c.metres == null ? '' : `, ${c.metres} m from them`);
+    const small = (name, tone, label, press) => can(name) && guard(button('btn ' + tone, press, label), blocked(name));
+    const take = () => go('car_take', t, { own: { small: `${p.name} · ${c.plate}`, title: `Take the ${c.label} away?` },
+      text: "They stop owning it and every key to it stops working. The car isn't erased: " + (c.count ? `${c.number} of ${c.count} is free again, so staff can give it to someone else.` : 'its record stays.') });
+    return el('div', 'line own' + (shop ? ' amber' : ''), icon('i-car'),
+      el('p', '', el('b', '', c.label), c.count && el('span', 'tag', `${c.number} of ${c.count}`), el('em', '', `${c.plate} · ${where}`)),
+      shop ? small('car_fix', 'amber', 'Finish repair', () => act('car_fix', t)) : small('car_bring', 'teal', 'Bring', () => act('car_bring', t)),
+      small('car_take', 'rose', 'Take away', take));
+  }
+
   function cars() {
     const p = target() || last, id = p.id, t = { target: id };
     const spawn = (model) => act('car_spawn', { ...t, model });
     const typed = () => { const m = form.model.trim().toLowerCase(); if (!/^[0-9a-f]{1,16}$/.test(m)) return toast(false, 'A model is up to 16 letters a-f and digits.'); spawn(m); };
-    const why = blocked('car_spawn');
+    // To borrow or to keep. There is a free plate only while cars can be owned.
+    const keeps = !!data.plate && can('car_keep'), keep = keeps && form.keep;
+    const why = blocked(keep ? 'car_keep' : 'car_spawn');
+    const way = (on, label) => { const b = button('btn' + (form.keep === on ? ' main' : ''), () => { form.keep = on; draw(); }, label); b.setAttribute('aria-pressed', String(form.keep === on)); return b; };
+    const left = (c) => { const n = c.count && (data.left || {})[c.name]; return n == null || !c.count ? '' : n === 0 ? ' · taken' : ` · ${n} of ${c.count} left`; };
+    const give = (c) => go('car_keep', { ...t, model: c.name }, { own: { small: 'For ' + p.name, title: `${upper(an(c.label))} to keep?`, plate: data.plate } });
     return [
       face(p),
-      ['now', [id, p.car, blocked('car_delete'), why, data.can], () => sec('The car they are in', row(3,
+      ['now', [id, p.car, blocked('car_delete'), why, data.can], () => sec('The car they are in', row(4,
         ...[['car_repair', 'Repair', () => act('car_repair', t)], ['car_flip', 'Put on its wheels', () => act('car_flip', t)],
-          ['car_delete', 'Remove', () => go('car_delete', t, {})]].map(([k, label, press]) => { const b = tile(k, label, press); if (b) { b.classList.add('low'); if (k === 'car_delete') b.classList.add('rose'); } return b; })))],
-      ['model', why, () => { const f = input('model', 'Any other car: its model number', { max: 16, enter: typed }); return sec('A car for them', (() => { const r = el('div', 'btns', f, guard(button('btn main', typed, 'Bring it'), why)); f.style.flex = '3'; return r; })()); }],
-      ...arr(lists.cars).filter((s) => arr(s.cars).length).map((s) => ['s-' + s.label, [id, why], () => sec(s.label, row(4, ...arr(s.cars).map((c) => guard(button('tile low', () => spawn(c.name), icon('i-car'), el('span', '', c.label)), why))))]),
-    ];
+          ['car_look', 'Write down its look', () => act('car_look', t)], ['car_delete', 'Remove', () => go('car_delete', t, {})]].map(([k, label, press]) => { const b = tile(k, label, press); if (b) { b.classList.add('low'); if (k === 'car_delete') b.classList.add('rose'); } return b; })))],
+      p.owned && ['owned', [id, p.owned, blocked('car_bring'), blocked('car_take'), data.can], () => sec('Cars they own', el('div', 'lines',
+        ...(arr(p.owned).length ? arr(p.owned).map((c) => ownedRow(p, c)) : [none('They own no car.')])))],
+      ['model', [id, why, keep, keeps], () => {
+        const r = el('div', 'btns wide', keeps && way(false, 'To borrow'), keeps && way(true, 'To keep'));
+        if (!keep) r.append(input('model', 'Any other car: its model number', { max: 16, enter: typed }), guard(button('btn main', typed, 'Bring it'), why));
+        return sec('A car for them', r);
+      }],
+      ...arr(lists.cars).filter((s) => arr(s.cars).length).map((s) => ['s-' + s.label, [id, p.name, why, keep, arr(s.cars).map((c) => left(c))], () => sec(s.label, row(4, ...arr(s.cars).map((c) => {
+        const b = button('tile low' + (c.count ? ' amber' : ''), () => (keep ? give(c) : spawn(c.name)), icon('i-car'), el('span', '', c.label + left(c)));
+        b.title = c.label + left(c);
+        return guard(b, why);
+      })))]),
+    ].filter(Boolean);
   }
 
   function world() {

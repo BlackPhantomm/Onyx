@@ -420,6 +420,145 @@ actions.unban = {
 }
 
 -- ---------------------------------------------------------------------- cars
+local CAR_SAYS = {
+    no_such_car = "There is no such car.",
+    not_loaded = "They have to be playing first.",
+    not_saved = "Nothing is saved for them now, so they can't own a car.",
+    no_place = "There is no room for a car there.",
+    bad_plate = "A plate is 1 to 8 letters, digits and spaces.",
+    plate_taken = "Another car has that plate.",
+    no_plates_left = "There are no free plates left.",
+    in_repair = "That car is in repair.",
+    not_in_repair = "That car isn't in repair.",
+    somebody_inside = "Somebody is in that car.",
+    not_allowed = "onyx_admin may not change owned cars. In the console: onyx allow onyx_admin cars",
+}
+local function carSays(why)
+    return CAR_SAYS[why] or `Not done: {why or "the car script isn't running"}.`
+end
+
+-- "a Benson", "an Ambulance"
+local function a(label)
+    return (string.match(label, "^[AEIOUaeiou]") and "an " or "a ") .. label
+end
+
+-- The car they own that the menu named by its record, or a command by its plate.
+local function theirs(ctx)
+    local id, plate, why = ctx.data.id, ctx.data.plate, nil
+    local car
+    if whole(id, 1, 2 ^ 53) then
+        car, why = call("onyx_cars", "GetOwnedCar", id)
+    elseif type(plate) == "string" then
+        car, why = call("onyx_cars", "GetCarByPlate", plate)
+    else
+        why = "no_such_car"
+    end
+    if not car then
+        return nil, carSays(why)
+    end
+    for _, own in call("onyx_cars", "GetCars", ctx.target) or {} do
+        if own.id == car.id then
+            ctx.text = `{car.label} {car.plate}`
+            return car
+        end
+    end
+    return nil, `{ctx.name} doesn't own that car.`
+end
+
+actions.car_keep = {
+    what = "own_car", target = true, above = true,
+    run = function(ctx)
+        local name, plate = ctx.data.model, ctx.data.plate
+        local def = type(name) == "string" and call("onyx_cars", "GetCar", name)
+        if not def then
+            return false, CAR_SAYS.no_such_car
+        end
+        ctx.text = def.label
+        if plate ~= nil and type(plate) ~= "string" then
+            return false, CAR_SAYS.bad_plate
+        elseif plate and string.match(plate, "^%s*$") then
+            plate = nil
+        end
+        local car, why = call("onyx_cars", "GiveCar", ctx.target, name, { plate = plate })
+        if not car then
+            if why == "none_left" then
+                return false, if def.count == 1 then `Someone already owns the {def.label}.` else `All {def.count} of the {def.label} are taken.`
+            end
+            return false, carSays(why)
+        end
+        return true, `{ctx.name} owns {a(car.label)} now. Plate {car.plate}.`
+    end,
+}
+
+actions.car_take = {
+    what = "own_car", target = true, above = true,
+    run = function(ctx)
+        local car, why = theirs(ctx)
+        if not car then
+            return false, why
+        end
+        car, why = call("onyx_cars", "TakeCar", car.id, { text = `Staff took away your {car.label}.` })
+        if not car then
+            return false, carSays(why)
+        end
+        return true, `{ctx.name} doesn't own the {car.label} any more.`
+    end,
+}
+
+actions.car_fix = {
+    what = "own_car", target = true,
+    run = function(ctx)
+        local car, why = theirs(ctx)
+        if not car then
+            return false, why
+        end
+        local ok, wrong = call("onyx_cars", "RepairCar", car.id)
+        if not ok then
+            return false, carSays(wrong)
+        end
+        return true, `The {car.label} is ready again, where it was parked.`
+    end,
+}
+
+actions.car_bring = {
+    what = "car", target = true,
+    run = function(ctx)
+        local car, why = theirs(ctx)
+        if not car then
+            return false, why
+        end
+        local ok, wrong = call("onyx_cars", "BringCar", car.id, ctx.target)
+        if not ok then
+            return false, carSays(wrong)
+        end
+        return true, `The {car.label} is next to {ctx.name} now.`
+    end,
+}
+
+-- The car they are in, as a line for onyx_cars/sections/custom.luau.
+actions.car_look = {
+    what = "car", target = true,
+    run = function(ctx)
+        local p = player(ctx.target)
+        local object = p and type(p.car) == "table" and p.car.object
+        if not object then
+            return false, `{ctx.name} isn't in a shared car.`
+        end
+        local look = car_props(object)
+        if not look or not look.kit or not look.parts then
+            return false, "The game hasn't read that car's look yet. Try again in a moment."
+        end
+        local parts = {}
+        for _, part in look.parts do
+            table.insert(parts, string.format("{ %q, %q }", tostring(part[1]), tostring(part[2])))
+        end
+        print("A car for resources/onyx_cars/sections/custom.luau. Give it a name, a label and a plate of its own:")
+        print(string.format('{ name = "my_car", label = "My Car", model = %q, count = 1, kit = %q, parts = { %s } },',
+            tostring(look.model), tostring(look.kit), table.concat(parts, ", ")))
+        return true, "The look is in the server log. Paste it into sections/custom.luau."
+    end,
+}
+
 actions.car_repair = {
     what = "car", target = true,
     run = function(ctx)
@@ -442,6 +581,16 @@ actions.car_delete = {
         if not object then
             return false, `{ctx.name} isn't in a shared car.`
         end
+        -- One that somebody owns is never deleted. It goes back to where it was parked.
+        local owned = call("onyx_cars", "GetCarByObject", object)
+        if owned then
+            ctx.text = owned.plate
+            local ok, why = call("onyx_cars", "SendHome", owned.id)
+            if not ok then
+                return false, carSays(why)
+            end
+            return true, `{owned.owner_name} owns that {owned.label}, so it went back to where it was parked.`
+        end
         if not remove_object(object) then
             return false, "The server wouldn't take that car away. It may belong to another script."
         end
@@ -457,7 +606,9 @@ actions.car_spawn = {
         if type(model) ~= "string" or #model > 16 or not string.match(model, "^%x+$") then
             return false, "There is no such car."
         end
-        if not spawn_car(ctx.target, string.lower(model)) then
+        -- One from the custom list comes with its saved look.
+        local options = car and car.kit and { handoff = true, props = { kit = car.kit, parts = car.parts } } or nil
+        if not spawn_car(ctx.target, string.lower(model), options) then
             return false, `The car didn't come. {ctx.name} may have too many, or isn't in the world yet.`
         end
         return true, `A {car and car.label or "car"} for {ctx.name}.`

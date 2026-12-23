@@ -199,12 +199,21 @@ input[type=range]:disabled { opacity: .32; cursor: not-allowed; }
 .line p b { color: #fff; }
 .line p em { display: block; color: var(--muted); }
 .line .btn { flex: none; width: 104px; height: 32px; font-size: 12px; }
+.line.own { min-height: 62px; padding: 8px 16px 8px 18px; gap: 16px; }
+.line.own svg { flex: none; width: 24px; height: 24px; color: var(--a); }
+.line.own p { font-size: 12px; }
+.line.own p b { font: 700 16px/22px var(--font); }
+.line.own .btn { width: auto; height: 36px; padding: 0 14px; }
+.btns.wide > .btn { flex: none; padding: 0 20px; }
+.btns.wide > .field { flex: 1; height: 42px; }
+.tile.amber svg, .tile.rose svg { color: var(--a); }
 
 /* --------------------------------------------------- one more thing */
 #ask { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(2, 8, 9, .72); animation-duration: .15s !important; }
 #ask form { width: 560px; padding: 26px 28px; display: flex; flex-direction: column; gap: 16px; background: linear-gradient(110deg, color-mix(in srgb, var(--a) 16%, rgb(5, 17, 18)), rgb(5, 13, 15)); }
 #ask h2 { margin: -10px 0 0; font-size: 26px; line-height: 30px; letter-spacing: .04em; overflow-wrap: anywhere; }
 #ask p { font: 600 12px/18px var(--mono); color: var(--muted); }
+#ask .named { display: flex; flex-direction: column; gap: 6px; font: 600 13px var(--mono); }
 #ask .in { position: relative; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 40%, transparent); }
 
 #toasts { position: fixed; left: 0; right: 0; bottom: calc(76px * var(--fit, 1)); z-index: 70; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }

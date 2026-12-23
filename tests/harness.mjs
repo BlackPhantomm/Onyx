@@ -31,7 +31,7 @@ export class Server {
     writeFileSync(join(this.dir, 'server.toml'), '');
     // The scripts of the tests may do everything, unless a test says otherwise.
     appendFileSync(join(to, 'onyx/config/access.luau'),
-      '\nConfig.access.scripts = { onyx_test = { money = true, jobs = true, gangs = true, items = true, characters = true }, onyx_fivem = { money = true }, onyx_admin = { money = true, jobs = true, gangs = true }, onyx_characters = { characters = true }, onyx_stores = { money = true, items = true } }\n');
+      '\nConfig.access.scripts = { onyx_test = { money = true, jobs = true, gangs = true, items = true, characters = true, cars = true }, onyx_fivem = { money = true }, onyx_admin = { money = true, jobs = true, gangs = true, cars = true }, onyx_cars = { cars = true }, onyx_characters = { characters = true }, onyx_stores = { money = true, items = true } }\n');
     change?.(to);
   }
   async start() {
@@ -81,9 +81,9 @@ export class Server {
     if (process.env.VERBOSE) bot.stdout.on('data', d => console.log('   >', String(d).trim()));
     this.bots.push(bot);
   }
-  async sql(query, readOnly = true) {
+  async sql(query, readOnly = true, name = 'onyx') {
     const { DatabaseSync } = await import('node:sqlite');
-    const db = new DatabaseSync(join(this.dir, 'data/db/onyx.db'), { readOnly });
+    const db = new DatabaseSync(join(this.dir, `data/db/${name}.db`), { readOnly });
     try { return db.prepare(query).all(); } finally { db.close(); }
   }
   // Lines that say a script went wrong.

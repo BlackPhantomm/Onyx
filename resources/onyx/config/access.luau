@@ -1,5 +1,5 @@
--- Which scripts may change money, jobs, gangs and items, and pick, make and delete characters for
--- players. Reading is open to every script.
+-- Which scripts may change money, jobs, gangs, items and owned cars, and pick, make and delete
+-- characters for players. Reading is open to every script.
 --
 -- A script that tries without being allowed is refused, and Onyx tells you what
 -- to type to allow it:
@@ -16,13 +16,15 @@ Config.access = {
     -- You can also write them down here. What is here can't be changed by command.
     -- my_shop = { money = true, jobs = false, gangs = false, items = true },
     scripts = {
-        -- The admin menu: staff who may, change money, jobs and gangs with it.
-        onyx_admin = { money = true, jobs = true, gangs = true },
+        -- The admin menu: staff who may, change money, jobs, gangs and owned cars with it.
+        onyx_admin = { money = true, jobs = true, gangs = true, cars = true },
         -- The inventory: it hands cash from one player to another.
         phantominventory = { money = true },
         -- The game's own stores and ATMs: it books what they take, and hands over what was bought.
         onyx_stores = { money = true, items = true },
         -- The screen where players pick their character.
         onyx_characters = { characters = true },
+        -- The owned cars themselves. It asks Onyx which other scripts may give and take them.
+        onyx_cars = { cars = true },
     },
 }

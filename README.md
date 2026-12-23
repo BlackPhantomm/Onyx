@@ -16,7 +16,7 @@ bots. It hasn't been tested in the game yet, and there is no release date.
 | `resources/onyx` | The core: players, characters, money, jobs, gangs, staff ranks, shared data and the log |
 | `resources/onyx_characters` | The screen where players pick or make their character |
 | `resources/onyx_admin` | The admin menu |
-| `resources/onyx_cars` | Car lists in sections: police, EMS, trucking, custom |
+| `resources/onyx_cars` | Cars that players own, their keys and repairs, and the car lists: police, EMS, trucking, custom |
 | `resources/onyx_stores` | The game's own stores and ATMs with Onyx money |
 | `resources/onyx_example` | A small script to copy. It doesn't start by itself |
 
@@ -120,11 +120,26 @@ bought, they get their money back.
 - Run no other script that keeps the game's money. With XEL on the server, this one does
   nothing.
 
+## Owned cars
+
+Staff give a car to keep in the admin menu, or a script does it. F6 or `/mycars` shows
+players their cars. U locks and unlocks a car they have a key for, and so does looking at
+it with Left Alt.
+
+- A car stays where it was left, also after a restart. Without a key a locked car can't be
+  opened, and its engine won't start.
+- **A wreck is never gone.** It comes back whole after 10 minutes in repair, a one of one
+  after 60. The times are in `onyx_cars/config.luau`.
+- **One of ones** go in `onyx_cars/sections/custom.luau` with `count = 1`. Sit a player in
+  the car as it should look, press "Write down its look" in the admin menu, and paste the
+  line from the server log. There are never more than `count` of them.
+- With XEL on the server, owned cars are off for now.
+
 ## The admin menu
 
 ![The admin menu](docs/onyx-admin.jpg)
 
-F10 or `/admin` opens it, for staff only. It has the players, spawning cars, the
+F10 or `/admin` opens it, for staff only. It has the players, cars to borrow or to keep, the
 weather and the time, bans, restarting scripts and the log.
 
 - **Who is staff** is set in the server console, with FasterMP's permissions. To
