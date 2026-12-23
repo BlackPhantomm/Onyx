@@ -57,7 +57,8 @@ local function playerList(source)
             for _, car in all or {} do
                 table.insert(cars, { id = car.id, label = car.label, plate = car.plate, number = car.number, count = car.count,
                     state = car.state, locked = car.locked, metres = car.metres,
-                    minutes = car.ready_in and math.max(math.ceil(car.ready_in / 60), 1) or nil })
+                    minutes = car.ready_in and math.max(math.ceil(car.ready_in / 60), 1) or nil,
+                    garage = car.garage_name, tow = car.tow_in and math.ceil(car.tow_in / 60) or nil })
             end
             entry.owned = cars
         end
@@ -78,6 +79,22 @@ local function playerList(source)
         return a.id < b.id
     end)
     return list
+end
+
+-- Every garage, then the impound lot, and how far they are from this one.
+local function garages(source)
+    local list, active = call("onyx_cars", "GetGarages")
+    if not list then
+        return nil
+    end
+    local p = player(source)
+    local pos, places = p and p.pos, {}
+    for _, garage in list do
+        local dx, dy, dz = (pos and pos.x or 0) - garage.x, (pos and pos.y or 0) - garage.y, (pos and pos.z or 0) - garage.z
+        table.insert(places, { id = garage.id, kind = garage.kind, name = garage.name, spots = garage.spots, cars = garage.cars, nearest = garage.nearest,
+            metres = pos and (p.zone or 0) == garage.zone and math.floor(math.sqrt(dx * dx + dy * dy + dz * dz) + 0.5) or nil })
+    end
+    return { list = places, active = active }
 end
 
 local function data(source)
@@ -107,6 +124,7 @@ local function data(source)
         local w = world.get()
         out.world = { hour = w.hour, minute = w.minute, weather = w.weather, cycle = w.cycle, traffic = w.traffic, people = w.people,
             cops = w.cops, nameplates = w.nameplates }
+        out.garages = garages(source)   -- nil while cars can't be owned
     end
     if can.ban then
         out.maxBan = most

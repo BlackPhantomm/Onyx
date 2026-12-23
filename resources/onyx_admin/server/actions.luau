@@ -431,6 +431,10 @@ local CAR_SAYS = {
     in_repair = "That car is in repair.",
     not_in_repair = "That car isn't in repair.",
     somebody_inside = "Somebody is in that car.",
+    in_garage = "That car is in a garage already.",
+    impounded = "That car is at the impound lot. Free it first.",
+    not_impounded = "That car isn't at the impound lot.",
+    no_garage = "There is no garage yet.",
     not_allowed = "onyx_admin may not change owned cars. In the console: onyx allow onyx_admin cars",
 }
 local function carSays(why)
@@ -535,6 +539,38 @@ actions.car_bring = {
     end,
 }
 
+-- Into its garage, or while there are none, to where it was parked.
+actions.car_home = {
+    what = "car", target = true, above = true,
+    run = function(ctx)
+        local car, why = theirs(ctx)
+        if not car then
+            return false, why
+        end
+        local ok, where = call("onyx_cars", "SendHome", car.id)
+        if not ok then
+            return false, carSays(where)
+        end
+        return true, `The {car.label} is back {if where then `in {where}` else "where it was parked"}.`
+    end,
+}
+
+-- Out of the impound lot without paying.
+actions.car_free = {
+    what = "own_car", target = true,
+    run = function(ctx)
+        local car, why = theirs(ctx)
+        if not car then
+            return false, why
+        end
+        local ok, where = call("onyx_cars", "FreeCar", car.id)
+        if not ok then
+            return false, carSays(where)
+        end
+        return true, `The {car.label} is back in {where}. Nothing was charged.`
+    end,
+}
+
 -- The car they are in, as a line for onyx_cars/sections/custom.luau.
 actions.car_look = {
     what = "car", target = true,
@@ -585,11 +621,11 @@ actions.car_delete = {
         local owned = call("onyx_cars", "GetCarByObject", object)
         if owned then
             ctx.text = owned.plate
-            local ok, why = call("onyx_cars", "SendHome", owned.id)
+            local ok, where = call("onyx_cars", "SendHome", owned.id)
             if not ok then
-                return false, carSays(why)
+                return false, carSays(where)
             end
-            return true, `{owned.owner_name} owns that {owned.label}, so it went back to where it was parked.`
+            return true, `{owned.owner_name} owns that {owned.label}, so it went back to {where or "where it was parked"}.`
         end
         if not remove_object(object) then
             return false, "The server wouldn't take that car away. It may belong to another script."
@@ -655,6 +691,136 @@ actions.world = {
         end
         ctx.text = `{set} {value}`
         return true, `Set {set} to {if value == true then "on" elseif value == false then "off" else value}.`
+    end,
+}
+
+-- ------------------------------------------------- garages and the impound lot
+-- onyx_cars keeps them. Cars come out where staff stand, or where the car they sit
+-- in stands, facing the same way.
+local function count(n, word)
+    return `{n} {word}{n == 1 and "" or "s"}`
+end
+
+local function garageSays(why, garage)
+    local _, _, apart = call("onyx_cars", "GetGarages")
+    local SAYS = {
+        not_loaded = "Nobody knows yet where you are.",
+        no_such_garage = "That garage isn't there any more.",
+        bad_name = "A name is 1 to 32 letters.",
+        name_taken = "Another place has that name.",
+        too_near = `There is {garage or "a garage"} within {apart or 30} m already.`,
+        too_far = `That is too far from {garage}. All its spots are close together.`,
+        spot_there = "There is a spot right here already.",
+        too_many = `{garage} has as many spots as it can have.`,
+        not_saved = "Nothing is saved now, so there can be no garages.",
+        not_allowed = CAR_SAYS.not_allowed,
+    }
+    return SAYS[why] or `Not done: {why or "the car script isn't running"}.`
+end
+
+-- The one the menu named by its number, or a command by its name.
+local function garageOf(ctx, kind)
+    local id, name = ctx.data.id, ctx.data.name
+    local list, why = call("onyx_cars", "GetGarages")
+    if not list then
+        return nil, garageSays(why)
+    end
+    for _, garage in list do
+        local named = id == nil and type(name) == "string" and string.lower(name) == string.lower(garage.name)
+        if (garage.id == id or named) and (not kind or garage.kind == kind) then
+            ctx.text = garage.name
+            return garage
+        end
+    end
+    return nil, garageSays("no_such_garage")
+end
+
+actions.garage_make = {
+    what = "world",
+    run = function(ctx)
+        local garage, why = call("onyx_cars", "MakeGarage", ctx.source, ctx.data.label)
+        if not garage then
+            return false, garageSays(why, "a garage or the impound lot")
+        end
+        return true, `{garage.name} is on the map.`
+    end,
+}
+
+actions.garage_spot = {
+    what = "world",
+    run = function(ctx)
+        local garage, why = garageOf(ctx)
+        if not garage then
+            return false, why
+        end
+        local now, wrong = call("onyx_cars", "AddGarageSpot", garage.id, ctx.source)
+        if not now then
+            return false, garageSays(wrong, garage.name)
+        end
+        return true, `Spot added. {garage.name} has {now.spots} now.`
+    end,
+}
+
+actions.garage_name = {
+    what = "world",
+    run = function(ctx)
+        local garage, why = garageOf(ctx, "garage")
+        if not garage then
+            return false, why
+        end
+        local now, wrong = call("onyx_cars", "RenameGarage", garage.id, ctx.data.label)
+        if not now then
+            return false, garageSays(wrong)
+        end
+        return true, `{garage.name} is called {now.name} now.`
+    end,
+}
+
+actions.garage_remove = {
+    what = "world",
+    run = function(ctx)
+        local garage, why = garageOf(ctx, "garage")
+        if not garage then
+            return false, why
+        end
+        local cars, to = call("onyx_cars", "RemoveGarage", garage.id)
+        if not cars then
+            if to == "last_garage" then
+                return false, `That's the last garage, and {count(garage.cars, "car")} {garage.cars == 1 and "is" or "are"} inside. Make another one first.`
+            end
+            return false, garageSays(to)
+        end
+        return true, `{garage.name} removed.{if cars > 0 then ` {count(cars, "car")} moved to {to}.` else ""}`
+    end,
+}
+
+actions.garage_go = {
+    what = "world",
+    run = function(ctx)
+        local garage, why = garageOf(ctx)
+        if not garage then
+            return false, why
+        end
+        local at, zone = place(ctx.source)
+        if not at then
+            return false, garageSays("not_loaded")
+        elseif (zone or 0) ~= garage.zone then
+            return false, `{garage.name} is in another zone ({garage.zone}).`
+        end
+        ask(ctx.source, "teleport", { x = garage.x, y = garage.y, z = garage.z }, ctx.source)
+        return true, `Going to {garage.name}.`
+    end,
+}
+
+-- There is one lot. Made again, it moves here.
+actions.impound_put = {
+    what = "world",
+    run = function(ctx)
+        local lot, why = call("onyx_cars", "PutImpound", ctx.source)
+        if not lot then
+            return false, garageSays(why)
+        end
+        return true, "The impound lot is here now."
     end,
 }
 

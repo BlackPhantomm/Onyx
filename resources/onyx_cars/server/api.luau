@@ -227,7 +227,7 @@ function Api()
         if why then
             return nil, why
         end
-        return Garages.all(), Garages.active()
+        return Garages.all(), Garages.active(), Config.garage_apart
     end)
 
     -- Where somebody stands, or the car they sit in: cars come out there.

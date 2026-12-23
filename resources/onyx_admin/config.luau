@@ -23,17 +23,18 @@ Config = {
         kick = "mod",
         ban = "mod",             -- also unban, and the list of bans
         announce = "mod",
-        car = "mod",             -- repair, flip, delete, spawn, bring one they own
+        car = "mod",             -- repair, flip, delete, spawn, bring one they own or send it home
         noclip = "mod",
         invisible = "mod",
         disarm = "admin",
         godmode = "admin",
         skin = "admin",
-        world = "admin",
+        world = "admin",         -- also garages and the impound lot
         log = "admin",
         job = "admin",
         gang = "admin",
-        own_car = "admin",       -- give a car to keep, take it away, finish its repair
+        own_car = "admin",       -- give a car to keep, take it away, finish its repair,
+                                 -- free it from the impound lot
         money = "director",
         restart = "director",
     },

@@ -204,6 +204,9 @@ input[type=range]:disabled { opacity: .32; cursor: not-allowed; }
 .line.own p { font-size: 12px; }
 .line.own p b { font: 700 16px/22px var(--font); }
 .line.own .btn { width: auto; height: 36px; padding: 0 14px; }
+.places { display: flex; flex-direction: column; gap: 18px; }
+.places .mono { font: 600 12px/18px var(--mono); color: var(--muted); }
+.warn { padding: 12px 16px; font: 600 13px/19px var(--mono); color: var(--amber); background: rgba(5, 14, 16, .78); box-shadow: inset 3px 0 0 var(--amber); }
 .btns.wide > .btn { flex: none; padding: 0 20px; }
 .btns.wide > .field { flex: 1; height: 42px; }
 .tile.amber svg, .tile.rose svg { color: var(--a); }

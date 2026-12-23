@@ -115,6 +115,8 @@ end
 command("atakecar", "car_take", "<player> <plate> <why>", "Staff: take a car they own away", about(byPlate))
 command("abringcar", "car_bring", "<player> <plate>", "Staff: bring a car they own to them", about(byPlate))
 command("afixcar", "car_fix", "<player> <plate>", "Staff: finish the repair of a car they own", about(byPlate))
+command("ahomecar", "car_home", "<player> <plate>", "Staff: put a car they own in its garage", about(byPlate))
+command("afreecar", "car_free", "<player> <plate>", "Staff: a car out of the impound lot, for free", about(byPlate))
 command("adelcar", "car_delete", "<player>", "Staff: remove their car", about())
 command("aworld", "world", "time|weather|traffic|people|cops|nameplates <value>", "Staff: time, weather, crowds", function(args)
     local value = args[2]
@@ -125,6 +127,19 @@ command("aworld", "world", "time|weather|traffic|people|cops|nameplates <value>"
     end
     return { set = args[1], value = value }
 end)
+local GARAGE = { make = "garage_make", spot = "garage_spot", remove = "garage_remove", go = "garage_go" }
+register_command("agarage", function(source, args)
+    if source ~= 0 and Admin.level(source) == 0 then
+        return Admin.tell(source, "You are not staff here.")
+    end
+    local action, name = GARAGE[args[1] or ""], rest(args, 2)
+    if not action or name == "" then
+        return Admin.tell(source, "Use: /agarage make | spot | remove | go <name>")
+    end
+    local _, text = Admin.run(source, action, { name = name, label = name })
+    Admin.tell(source, text)
+end, { help = "Staff: a garage where you stand, another spot for it, remove it, go there", usage = "/agarage make | spot | remove | go <name>" })
+command("aimpound", "impound_put", "", "Staff: put the impound lot where you stand")
 command("aannounce", "announce", "<text>", "Staff: tell everybody", function(args)
     return { reason = rest(args, 1) }
 end)

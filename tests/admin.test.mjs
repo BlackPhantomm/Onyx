@@ -1,7 +1,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { sleep, withServer } from './harness.mjs';
 
 // `as <source> <action> <json>` in the console: a click in that player's menu.
@@ -47,6 +48,13 @@ register_command("theirs", function(_, args)
     print("THEIRS " .. json.encode(call("onyx_cars", "GetCars", tonumber(args[1]))))
 end)
 `);
+};
+// And the car script's own probe: `stand <player> x y z heading` and `clock <seconds>`.
+const withGarages = to => {
+  withCars(to);
+  copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'resources/cars_probe.luau'), join(to, 'onyx_cars/server/probe.luau'));
+  const manifest = join(to, 'onyx_cars/resource.toml');
+  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('"server/main.luau"', '"server/probe.luau", "server/main.luau"'));
 };
 const theirs = (s, who) => s.run(`theirs ${who}`, /THEIRS (.*)/).then(m => JSON.parse(m[1]));
 
@@ -152,5 +160,68 @@ test('cars somebody owns: given, brought, repaired, taken away, never deleted', 
   await sleep(3500);
   const logs = (await s.sql("SELECT text FROM logs WHERE category = 'admin'")).map(l => l.text);
   assert.ok(logs.some(l => l.startsWith('Ann (Founder): car_take Bob Midnight Stanier PHANTOM (Glitched it)') || /car_take Bob.*PHANTOM.*Glitched it/.test(l)), logs.join('\n'));
+}));
+
+test('garages and the impound lot: made, named, moved and removed', () => withServer({ change: withGarages }, async s => {
+  for (const n of ['Ann', 'Bob']) await s.join(n);
+  await sleep(1200);
+  const [, x, y, z] = (await s.run('pos 1', /POS (\S+) (\S+) (\S+)/)).map(Number);
+  const stand = (dx, dy) => s.run(`stand 1 ${x + dx} ${y + dy} ${z} 90`, /STANDS/);
+  await s.run('rank 1 mod'); await sleep(300); await as(s, 1, 'duty');
+  for (const name of ['garage_make', 'garage_spot', 'garage_name', 'garage_remove', 'garage_go', 'impound_put'])
+    assert.match((await as(s, 1, name, { id: 1, label: 'Mine' }))[1], /need to be Admin/, name);
+  assert.match((await as(s, 2, 'garage_make', { label: 'Mine' }))[1], /not staff/);
+  await s.run('rank 1 founder'); await sleep(300);
+
+  for (const label of ['', '  ', null, 5, {}, 'x'.repeat(33)]) assert.deepEqual(await as(s, 1, 'garage_make', { label }), [false, 'A name is 1 to 32 letters.']);
+  await stand(40, 0);
+  assert.deepEqual(await as(s, 1, 'garage_make', { label: 'Harbor Garage' }), [true, 'Harbor Garage is on the map.']);
+  await stand(45, 0);
+  assert.deepEqual(await as(s, 1, 'garage_make', { label: 'Other' }), [false, 'There is a garage or the impound lot within 30 m already.']);
+  assert.deepEqual(await as(s, 1, 'impound_put'), [false, 'There is a garage within 30 m already.']);
+  assert.deepEqual(await as(s, 1, 'garage_spot', { id: 1 }), [true, 'Spot added. Harbor Garage has 2 now.']);
+  assert.deepEqual(await as(s, 1, 'garage_spot', { id: 1 }), [false, 'There is a spot right here already.']);
+  await stand(400, 0);
+  assert.match((await as(s, 1, 'garage_spot', { id: 1 }))[1], /too far from Harbor Garage/);
+  for (const id of [99, -1, 1.5, '1', null, {}]) assert.deepEqual(await as(s, 1, 'garage_spot', { id }), [false, "That garage isn't there any more."]);
+  await stand(40, 90);
+  assert.deepEqual(await as(s, 1, 'garage_make', { label: 'harbor garage' }), [false, 'Another place has that name.']);
+  assert.deepEqual(await as(s, 1, 'garage_make', { label: 'Pier' }), [true, 'Pier is on the map.']);
+  assert.deepEqual(await as(s, 1, 'garage_name', { id: 2, label: 'North Garage' }), [true, 'Pier is called North Garage now.']);
+  await stand(-60, 0);
+  assert.deepEqual(await as(s, 1, 'impound_put'), [true, 'The impound lot is here now.']);
+  assert.equal((await as(s, 1, 'garage_name', { id: 3, label: 'Mine' }))[0], false);
+  assert.equal((await as(s, 1, 'garage_remove', { id: 3 }))[0], false);
+  assert.deepEqual(await as(s, 1, 'garage_go', { id: 1 }), [true, 'Going to Harbor Garage.']);
+
+  // Bob's car: to its garage, out next to Bob, to the lot, and out for free.
+  await as(s, 1, 'car_keep', { target: 2, model: 'stanier_one', reason: 'Won a race' });
+  await sleep(500);
+  const [{ id }] = await theirs(s, 2);
+  const car = { target: 2, id };
+  assert.deepEqual(await as(s, 1, 'car_free', car), [false, "That car isn't at the impound lot."]);
+  assert.deepEqual(await as(s, 1, 'car_home', car), [true, 'The Midnight Stanier is back in Harbor Garage.']);
+  assert.deepEqual(await as(s, 1, 'car_home', car), [false, 'That car is in a garage already.']);
+  assert.equal((await theirs(s, 2))[0].garage_name, 'Harbor Garage');
+  assert.deepEqual(await as(s, 1, 'car_bring', car), [true, 'The Midnight Stanier is next to Bob now.']);
+  assert.equal((await theirs(s, 2))[0].state, 'out');
+  await s.run('clock 0', /TICKED/); await s.run('clock 601', /TICKED/); await sleep(300); await s.run('clock 60', /TICKED/); await sleep(300);
+  assert.equal((await theirs(s, 2))[0].state, 'impound');
+  assert.deepEqual(await as(s, 1, 'car_home', car), [false, 'That car is at the impound lot. Free it first.']);
+  await s.run('purse 2 cash', /PURSE/);
+  const cash = (await s.run('purse 2 cash', /PURSE (\d+)/))[1];
+  const freed = await as(s, 1, 'car_free', car);
+  assert.ok(freed[0]); assert.match(freed[1], /^The Midnight Stanier is back in (Harbor|North) Garage\. Nothing was charged\.$/);
+  assert.equal((await s.run('purse 2 cash', /PURSE (\d+)/))[1], cash);
+
+  // The cars of a removed garage go to the other one, and the last one stays while there are any.
+  const [from, to] = /Harbor/.test(freed[1]) ? [['Harbor Garage', 1], ['North Garage', 2]] : [['North Garage', 2], ['Harbor Garage', 1]];
+  assert.deepEqual(await as(s, 1, 'garage_remove', { id: from[1] }), [true, `${from[0]} removed. 1 car moved to ${to[0]}.`]);
+  assert.deepEqual(await as(s, 1, 'garage_remove', { id: to[1] }), [false, "That's the last garage, and 1 car is inside. Make another one first."]);
+  assert.equal((await as(s, 1, 'car_bring', car))[0], true);
+  assert.deepEqual(await as(s, 1, 'garage_remove', { id: to[1] }), [true, `${to[0]} removed.`]);
+  await sleep(3500);
+  const logs = (await s.sql("SELECT text FROM logs WHERE category = 'admin'")).map(l => l.text);
+  for (const want of ['garage_remove ' + from[0], 'garage_make', 'car_free Bob']) assert.ok(logs.some(l => l.includes(want)), want + '\n' + logs.join('\n'));
 }));
 });

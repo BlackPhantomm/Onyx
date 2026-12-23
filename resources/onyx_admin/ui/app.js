@@ -84,7 +84,7 @@
   const off = () => data.duty === false;
   const target = () => arr(data.players).find((p) => p.id === chosen);
   // Only for a player of a lower rank. The server says no as well.
-  const ABOVE = new Set(['spectate', 'bring', 'freeze', 'unfreeze', 'godmode', 'disarm', 'skin', 'wanted', 'money', 'job', 'gang', 'kick', 'ban', 'car_delete', 'car_keep', 'car_take']);
+  const ABOVE = new Set(['spectate', 'bring', 'freeze', 'unfreeze', 'godmode', 'disarm', 'skin', 'wanted', 'money', 'job', 'gang', 'kick', 'ban', 'car_delete', 'car_home', 'car_keep', 'car_take']);
   const blocked = (name) => {
     const p = target();
     return off() ? 'You are off duty' : !p ? 'They left' : p.above && ABOVE.has(name) ? 'They have your rank or a higher one' : '';
@@ -108,19 +108,20 @@
     gang: 'Change the gang of %s',
     car_delete: 'Remove the car of %s', unban: 'Let %s back in', restart: 'Restart %s',
   };
-  const HURTS = new Set(['kick', 'ban', 'disarm', 'car_delete', 'car_take', 'restart']);
+  const HURTS = new Set(['kick', 'ban', 'disarm', 'car_delete', 'car_take', 'restart', 'garage_remove']);
   const HOURS = [[1, '1 hour'], [6, '6 hours'], [24, '1 day'], [72, '3 days'], [168, '1 week'], [720, '30 days'], [8760, '1 year'], [0, 'For good']];
   let asking = null;
 
-  // own = { small, title, plate }: a window with its own words and a label above each field.
+  // own = { small, title, yes, plate, place }: a window with its own words and a label above
+  // each field. `place` is the name a garage has now, '' for a new one.
   function ask({ name, data: d, who, text, field, extra, own }) {
     const box = $('#ask'), f = el('form', 'in ' + (HURTS.has(name) ? 'rose' : 'teal'));
     const wants = name !== 'unban' && (field || (lists.reason || {})[name]);
     asking = { was: document.activeElement && document.activeElement.id };
-    let hours = null, i = null, plate = null;
-    const yes = button('btn main', null, { message: 'Send', unban: 'Let them in', kick: 'Kick', ban: 'Ban', restart: 'Restart', car_delete: 'Remove', car_keep: 'Give the car', car_take: 'Take it away' }[name] || 'Do it');
+    let hours = null, i = null, plate = null, place = null;
+    const yes = button('btn main', null, { message: 'Send', unban: 'Let them in', kick: 'Kick', ban: 'Ban', restart: 'Restart', car_delete: 'Remove', car_keep: 'Give the car', car_take: 'Take it away' }[name] || (own && own.yes) || 'Do it');
     yes.type = 'submit';
-    const check = () => { yes.disabled = (name === 'ban' && hours === null) || (!!wants && !i.value.trim()); };
+    const check = () => { yes.disabled = (name === 'ban' && hours === null) || (!!wants && !i.value.trim()) || (!!place && !place.value.trim()); };
     f.append(el('small', '', '// ' + (own ? own.small : HURTS.has(name) ? 'Are you sure' : 'Staff')), el('h2', '', own ? own.title : (TITLES[name] || upper(name)).replace('%s', () => who || last.name || 'them')));
     if (text) f.append(el('p', '', text));
     if (name === 'ban') {
@@ -140,6 +141,7 @@
       return box;
     };
     if (own && own.plate) plate = labeled('Plate, or leave it empty for the next free one', 'plate', 8, own.plate);
+    if (own && own.place != null) { place = labeled('Name on the map', 'place', 32, 'Harbor Garage'); place.value = own.place; place.oninput = check; }
     if (wants && own) {
       i = labeled('Why (goes in the log)', 'why', 160, 'Reason'); i.oninput = check;
     } else if (wants) {
@@ -156,10 +158,11 @@
       if (i) out[name === 'skin' ? 'model' : 'reason'] = i.value.trim();
       if (hours !== null) out.hours = hours;
       if (plate && plate.value.trim()) out.plate = plate.value.trim();
+      if (place) out.label = place.value.trim();
       shutAsk(); act(name, out);
     };
     box.replaceChildren(f); box.hidden = false;
-    check(); (plate || i || yes).focus();
+    check(); (plate || place || i || yes).focus(); if (place) place.select();
   }
   function shutAsk() {
     $('#ask').hidden = true; $('#ask').replaceChildren();
@@ -309,14 +312,17 @@
 
   // One car they own.
   function ownedRow(p, c) {
-    const t = { target: p.id, id: c.id }, shop = c.state !== 'out';
-    const where = shop ? `in repair, ${c.minutes || 1} min left` : (c.locked ? 'locked' : 'unlocked') + (c.metres == null ? '' : `, ${c.metres} m from them`);
+    const t = { target: p.id, id: c.id }, out = c.state === 'out', stored = c.state === 'garage', held = c.state === 'impound', shop = !out && !stored && !held;
+    const where = shop ? `in repair, ${c.minutes || 1} min left` : stored ? 'in ' + (c.garage || 'a garage') : held ? 'impounded'
+      : (c.locked ? 'locked' : 'unlocked') + (c.metres == null ? '' : `, ${c.metres} m from them`) + (c.tow == null ? '' : c.tow > 0 ? `, towed in ${c.tow} min` : ', the tow truck is there');
     const small = (name, tone, label, press) => can(name) && guard(button('btn ' + tone, press, label), blocked(name));
     const take = () => go('car_take', t, { own: { small: `${p.name} · ${c.plate}`, title: `Take the ${c.label} away?` },
       text: "They stop owning it and every key to it stops working. The car isn't erased: " + (c.count ? `${c.number} of ${c.count} is free again, so staff can give it to someone else.` : 'its record stays.') });
-    return el('div', 'line own' + (shop ? ' amber' : ''), icon('i-car'),
+    return el('div', 'line own' + (shop || (out && c.tow != null) ? ' amber' : held ? ' rose' : ''), icon('i-car'),
       el('p', '', el('b', '', c.label), c.count && el('span', 'tag', `${c.number} of ${c.count}`), el('em', '', `${c.plate} · ${where}`)),
       shop ? small('car_fix', 'amber', 'Finish repair', () => act('car_fix', t)) : small('car_bring', 'teal', 'Bring', () => act('car_bring', t)),
+      out && small('car_home', 'teal', 'To its garage', () => act('car_home', t)),
+      held && small('car_free', 'teal', 'Free it to its garage', () => act('car_free', t)),
       small('car_take', 'rose', 'Take away', take));
   }
 
@@ -350,6 +356,31 @@
     ].filter(Boolean);
   }
 
+  /* ------------------------------------------ garages and the impound lot */
+  const some = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const far = (m) => (m == null ? 'in another zone' : (m < 1000 ? m + ' m' : (m / 1000).toFixed(1) + ' km') + ' from you');
+
+  function garages(why) {
+    const all = arr(data.garages.list), places = all.filter((g) => g.kind === 'garage'), lot = all.find((g) => g.kind === 'impound');
+    const small = (label, press, tone = 'teal') => guard(button('btn ' + tone, press, label), why);
+    const put = () => (lot ? ask({ name: 'impound_put', data: {}, own: { small: 'Impound lot', title: 'Move the impound lot here?', yes: 'Move it here' },
+      text: `Cars come out right here, facing the way you face. ${lot.spots === 1 ? 'The spot it has now is' : `The ${lot.spots} spots it has now are`} gone after. The cars inside stay in it.` }) : act('impound_put', {}));
+    const make = () => ask({ name: 'garage_make', data: {}, own: { small: 'Where you stand now', title: 'Make a garage here?', yes: 'Make it', place: '' },
+      text: 'Cars come out right here, facing the way you face. Players open it and put cars away here too. Add more spots after if it gets busy.' });
+    const name = (g) => ask({ name: 'garage_name', data: { id: g.id }, own: { small: g.name, title: `Rename ${g.name}?`, yes: 'Rename it', place: g.name } });
+    const remove = (g) => ask({ name: 'garage_remove', data: { id: g.id }, own: { small: g.name, title: `Remove ${g.name}?`, yes: 'Remove it' },
+      text: !g.cars ? 'No car is inside.' : g.nearest ? `The ${g.cars === 1 ? 'car' : g.cars + ' cars'} inside ${g.cars === 1 ? 'moves' : 'move'} to ${g.nearest}, the nearest one, and their owners are told. No car is lost.`
+        : `${some(g.cars, 'car')} ${g.cars === 1 ? 'is' : 'are'} inside and there is no other garage. Make another one first.` });
+    const line = (g, about, ...buttons) => el('div', 'line own place' + (g.kind === 'impound' ? ' rose' : ''), icon('i-car'), el('p', '', el('b', '', g.name), el('em', '', about + ' · ' + far(g.metres))),
+      small('Go there', () => act('garage_go', { id: g.id })), small('Add a spot here', () => act('garage_spot', { id: g.id })), ...buttons);
+    return el('div', 'places',
+      !data.garages.active && el('div', 'warn', (places.length ? 'No impound lot yet.' : 'No garage yet.') + " Cars don't get towed until there is a garage and an impound lot."),
+      places.length > 0 && sec('Garages', el('div', 'lines', ...places.map((g) => line(g, `${some(g.spots, 'spot')} · ${some(g.cars, 'car')} inside`, small('Rename', () => name(g)), small('Remove', () => remove(g), 'rose'))))),
+      lot && sec('Impound lot', el('div', 'lines', line(lot, `${some(lot.spots, 'spot')} · ${some(lot.cars, 'car')}`, small('Move it here', put)))),
+      sec('Where you stand now', el('div', 'box', row(2, guard(button('btn main', make, 'Make a garage here'), why), guard(button('btn', put, 'Put the impound lot here'), why)),
+        el('p', 'mono', 'Stand or sit in a car where cars should come out, facing the way they should face.'))));
+  }
+
   function world() {
     const w = data.world, set = (k, v) => act('world', { set: k, value: v }), why = off() ? 'You are off duty' : '', at = w.hour * 60 + w.minute, now = w.cycle ? 'cycle' : w.weather;
     const slider = (label, max, value, show, done) => {
@@ -371,7 +402,8 @@
           el('div', 'btns', ...[['Morning', '08:00'], ['Noon', '12:00'], ['Evening', '19:30'], ['Night', '23:00']].map(([l, v]) => guard(button('btn', () => set('time', v), l), why))))),
         sec('Streets', el('div', 'box', el('div', 'cols two', ...[['Traffic', 'traffic'], ['People', 'people']].map(([l, k]) => slider(l, 100, Math.round((w[k] == null ? 1 : w[k]) * 100), (v) => v + '%', (v) => set(k, v / 100)))),
           row(2, flip('Police of the game', 'cops'), flip('Names over heads', 'nameplates')))))],
-    ];
+      data.garages && ['garages', [data.garages, why], () => garages(why)],
+    ].filter(Boolean);
   }
 
   function server() {

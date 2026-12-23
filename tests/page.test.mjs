@@ -18,7 +18,7 @@ after(() => browser.close());
 
 const NOW = 1798040000;
 const ALL = ['duty', 'noclip', 'invisible', 'spectate', 'unspectate', 'goto', 'bring', 'message', 'freeze', 'unfreeze', 'heal', 'godmode', 'disarm', 'skin', 'wanted',
-  'money', 'job', 'gang', 'kick', 'ban', 'unban', 'car_repair', 'car_flip', 'car_delete', 'car_spawn', 'car_look', 'car_keep', 'car_take', 'car_bring', 'car_fix', 'world', 'announce', 'restart', 'log'];
+  'money', 'job', 'gang', 'kick', 'ban', 'unban', 'car_repair', 'car_flip', 'car_delete', 'car_spawn', 'car_look', 'car_keep', 'car_take', 'car_bring', 'car_fix', 'car_home', 'car_free', 'world', 'garage_make', 'garage_spot', 'garage_name', 'garage_remove', 'garage_go', 'impound_put', 'announce', 'restart', 'log'];
 const grades = (...l) => l.map((label, level) => ({ level, label, pay: 100, boss: false }));
 const JOBS = [['unemployed', 'Unemployed', grades('None')], ['police', 'Police', grades('Cadet', 'Officer', 'Sergeant', 'Lieutenant', 'Chief')], ['ems', 'EMS', grades('Trainee', 'Paramedic', 'Doctor', 'Chief')], ['trucker', 'Trucker', grades('Driver', 'Long haul')], ['taxi', 'Taxi', grades('Driver')]]
   .map(([name, label, g]) => ({ name, label, grades: g }));
@@ -178,6 +178,38 @@ test('cars, world and server send their actions', () => withPage({}, async (p) =
   await p.fill('#f-script', 'my_shop'); await p.keyboard.press('Enter'); await p.fill('#why', 'new prices'); await p.keyboard.press('Enter');
   await p.click('.line:has-text("Rob") button'); await p.click('#ask .main'); await p.click('.line:has-text("Skid") button'); await p.click('#ask .chip:text-is("For good")'); await p.fill('#why', 'x'); await p.click('#ask .main');
   assert.deepEqual(await p.sent(), [['announce', { reason: 'Race at the pier!' }], ['restart', { name: 'my_shop', reason: 'new prices' }], ['unban', { id: 2 }], ['ban', { recent: 9, hours: 0, reason: 'x' }]]);
+}));
+
+const PLACES = [{ id: 1, kind: 'garage', name: 'Harbor Garage', spots: 3, cars: 14, metres: 210, nearest: 'North Garage' }, { id: 2, kind: 'garage', name: 'North Garage', spots: 1, cars: 6, metres: 2400, nearest: 'Harbor Garage' }, { id: 3, kind: 'impound', name: 'Impound lot', spots: 2, cars: 3, metres: 1100 }];
+test('garages and the impound lot on the World page', () => withPage({ data: { garages: { active: true, list: PLACES } } }, async (p) => {
+  await p.tab('World'); await p.locator('#main .btn:text-is("Put the impound lot here")').scrollIntoViewIfNeeded(); await snap(p, 'garages');
+  const rows = p.locator('.line.own'); assert.equal(await rows.count(), 3); const press = (i, label) => rows.nth(i).locator(`button:text-is("${label}")`).click();
+  assert.match(await rows.nth(0).innerText(), /Harbor Garage\s+3 spots · 14 cars inside · 210 m from you/); assert.match(await rows.nth(1).innerText(), /1 spot · 6 cars inside · 2\.4 km from you/); assert.match(await rows.nth(2).innerText(), /Impound lot\s+2 spots · 3 cars · 1\.1 km from you/);
+  assert.equal(await p.locator('.warn').count(), 0);
+  await press(0, 'Go there'); await press(1, 'Add a spot here'); await press(2, 'Add a spot here');
+  assert.deepEqual(await p.sent(), [['garage_go', { id: 1 }], ['garage_spot', { id: 2 }], ['garage_spot', { id: 3 }]]);
+
+  await press(0, 'Remove'); await snap(p, 'garages_remove');
+  assert.match(await p.innerText('#ask'), /Remove Harbor Garage\?[^]*The 14 cars inside move to North Garage, the nearest one/); assert.deepEqual(await p.sent(), []);
+  await p.click('#ask .main'); assert.deepEqual(await p.sent(), [['garage_remove', { id: 1 }]]);
+  await press(1, 'Rename'); assert.equal(await p.inputValue('#place'), 'North Garage'); await p.fill('#place', '  '); assert.ok(await p.isDisabled('#ask .main'));
+  await p.fill('#place', ' Pier Garage '); await p.keyboard.press('Enter'); assert.deepEqual(await p.sent(), [['garage_name', { id: 2, label: 'Pier Garage' }]]);
+  await press(2, 'Move it here'); assert.match(await p.innerText('#ask'), /Move the impound lot here\?[^]*The 2 spots it has now are gone after/); await p.click('#ask .main');
+  await p.click('#main .btn:text-is("Make a garage here")'); assert.ok(await p.isDisabled('#ask .main')); await p.fill('#place', 'South Garage'); await snap(p, 'garages_make'); await p.click('#ask .main');
+  assert.deepEqual(await p.sent(), [['impound_put', {}], ['garage_make', { label: 'South Garage' }]]);
+
+  // None yet: said in amber, and the lot goes down without a question.
+  await p.tell({ type: 'data', data: { ...p.now, garages: { active: false, list: {} } } }); assert.match(await p.innerText('.warn'), /No garage yet\. Cars don't get towed until/); await snap(p, 'garages_none');
+  await p.click('#main .btn:text-is("Put the impound lot here")'); assert.deepEqual(await p.sent(), [['impound_put', {}]]);
+  await p.tell({ type: 'data', data: { ...p.now, garages: undefined } }); assert.equal(await p.locator('.places').count(), 0);
+}));
+
+test('an owned car in a garage, at the lot, or about to be towed', () => withPage({ ...OWNS, data: { ...OWNS.data, players: PLAYERS.map((x) => ({ ...x, owned: x.id === 8 ? [{ ...OWNED[0], tow: 6 }, { ...OWNED[1], state: 'garage', garage: 'North Garage' }, { id: 13, label: 'Benson', plate: 'ONX 9026', state: 'impound', locked: true }] : {} })) } }, async (p) => {
+  await p.click('#p8'); await p.tab('Cars'); await snap(p, 'owned_places'); const rows = p.locator('.line.own'); const buttons = (i) => rows.nth(i).locator('button').allTextContents();
+  assert.match(await rows.nth(0).innerText(), /180 m from them, towed in 6 min/); assert.match(await rows.nth(1).innerText(), /PHANTOM · in North Garage/); assert.match(await rows.nth(2).innerText(), /ONX 9026 · impounded/);
+  assert.deepEqual([await buttons(0), await buttons(1), await buttons(2)], [['Bring', 'To its garage', 'Take away'], ['Bring', 'Take away'], ['Bring', 'Free it to its garage', 'Take away']]);
+  await rows.nth(0).locator('button:text-is("To its garage")').click(); await rows.nth(2).locator('button:text-is("Free it to its garage")').click();
+  assert.deepEqual(await p.sent(), [['car_home', { target: 8, id: 11 }], ['car_free', { target: 8, id: 13 }]]);
 }));
 
 test('what somebody may not do is not there, and off duty nothing works', () => withPage({ data: { rank: 'Moderator', maxBan: 24, log: undefined, world: undefined, can: { duty: true, goto: true, message: true, kick: true, ban: true, unban: true }, players: PLAYERS.map((x) => ({ ...x, money: undefined, job: undefined, gang: undefined, above: x.id === 2 })) } }, async (p) => {

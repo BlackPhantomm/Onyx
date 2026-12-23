@@ -523,19 +523,28 @@ local function clean(name, except)
     return name
 end
 
-function Garages.view(garage)
+-- `nearest` is where its cars would go if it were removed.
+function Garages.view(garage, inside)
     local spot = garage.spots[1]
+    local other = garage.kind == "garage" and Garages.nearest(spot, garage.id)
     return {
-        id = garage.id, kind = garage.kind, name = garage.name, spots = #garage.spots, cars = Garages.count(garage),
+        id = garage.id, kind = garage.kind, name = garage.name, spots = #garage.spots, cars = inside or Garages.count(garage),
+        nearest = other and other.name or nil,
         x = spot.x, y = spot.y, z = spot.z, heading = spot.heading, zone = spot.zone,
     }
 end
 
 function Garages.all()
-    local list = {}
+    local list, inside = {}, {}
+    for _, car in Owned.list do
+        local garage = car.owner ~= "" and Garages.of(car)
+        if garage then
+            inside[garage] = (inside[garage] or 0) + 1
+        end
+    end
     for _, kind in { "garage", "impound" } do
         for _, garage in sorted(kind) do
-            table.insert(list, Garages.view(garage))
+            table.insert(list, Garages.view(garage, inside[garage] or 0))
         end
     end
     return list
