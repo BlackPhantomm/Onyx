@@ -24,7 +24,8 @@ Config.access = {
         onyx_stores = { money = true, items = true },
         -- The screen where players pick their character.
         onyx_characters = { characters = true },
-        -- The owned cars themselves. It asks Onyx which other scripts may give and take them.
-        onyx_cars = { cars = true },
+        -- The owned cars themselves: the impound lot takes money. It asks Onyx which other
+        -- scripts may give and take cars.
+        onyx_cars = { cars = true, money = true },
     },
 }

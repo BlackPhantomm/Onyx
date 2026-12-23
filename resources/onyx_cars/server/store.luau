@@ -9,7 +9,7 @@ local function read(text)
     return ok and type(value) == "table" and value or nil
 end
 
--- done(cars, keys, highest number), or done(nil, why).
+-- done(cars, keys, highest number, garages), or done(nil, why).
 function Store.open(done)
     db.transaction({
         -- owner is "c12" for character 12, "p3" for player 3 when there are no
@@ -38,6 +38,12 @@ function Store.open(done)
             name TEXT NOT NULL,
             since INTEGER NOT NULL,
             PRIMARY KEY(car, holder))]],
+        -- kind is "garage" or "impound". The first spot is where its person stands.
+        [[CREATE TABLE IF NOT EXISTS garages(
+            id INTEGER PRIMARY KEY,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            spots TEXT NOT NULL)]],
     }, function(ok, err)
         if not ok then
             return done(nil, err)
@@ -58,7 +64,15 @@ function Store.open(done)
                     if wrong then
                         return done(nil, wrong)
                     end
-                    done(cars, keys, highest)
+                    db.all("SELECT * FROM garages ORDER BY id LIMIT 1000", {}, function(garages, reason)
+                        if not garages then
+                            return done(nil, reason)
+                        end
+                        for _, garage in garages do
+                            garage.spots = read(garage.spots) or {}
+                        end
+                        done(cars, keys, highest, garages)
+                    end)
                 end)
             end)
         end
@@ -142,6 +156,47 @@ local function write(done)
     end)
 end
 
+-- A garage is written at once, as it is now. When that fails it is tried again.
+Store.garages = {}
+
+local function writeGarages()
+    local list, ids = {}, {}
+    for id in Store.garages do
+        if #list == BATCH then
+            break
+        end
+        local garage = Garages.list[id]
+        if garage then
+            table.insert(list, { query = [[INSERT INTO garages(id, kind, name, spots) VALUES(?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, name = excluded.name, spots = excluded.spots]],
+                values = { id, garage.kind, garage.name, json.encode(garage.spots) } })
+        else
+            table.insert(list, { query = "DELETE FROM garages WHERE id = ?", values = { id } })
+        end
+        table.insert(ids, id)
+    end
+    if #list == 0 then
+        return
+    end
+    for _, id in ids do
+        Store.garages[id] = nil
+    end
+    db.transaction(list, function(ok, err)
+        if not ok then
+            print(`CAN'T SAVE the garages: {err}. Trying again.`)
+            for _, id in ids do
+                Store.garages[id] = true
+            end
+            set_timeout(5000, writeGarages)
+        end
+    end)
+end
+
+function Store.saveGarage(id)
+    Store.garages[id] = true
+    writeGarages()
+end
+
 local function run()
     Store.timer = false
     if Store.busy then
@@ -176,6 +231,7 @@ end
 
 -- The resource stops: everything at once, without waiting for an answer.
 function Store.last()
+    writeGarages()
     while next(Store.dirty) do
         write()
     end

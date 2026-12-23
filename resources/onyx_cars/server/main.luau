@@ -62,6 +62,7 @@ local function sync(source)
     end
     Keys.tell(source)
     Keys.moved(source)
+    Garages.news(source)
 end
 
 local function begin()
@@ -102,6 +103,7 @@ on("player_left", function(who)
         if source and not player(source) then
             Keys.left(source)
             Keys.held[source] = nil
+            Garages.games[source] = nil
         end
     end)
 end)
@@ -128,6 +130,7 @@ net.on("onyx_cars:hello", function(source)
         end
         Keys.moved(source)
     end
+    Garages.hello(source)
 end)
 net.on("onyx_cars:open", function(source)
     Page.show(source)
@@ -155,6 +158,14 @@ net.on("onyx_cars:wrecked", function(source, id)
     end
 end)
 
+-- Any script can send this out: what counts is where they stand.
+on("npc_interact", function(source, id)
+    local garage = type(id) == "number" and Garages.byPerson[id]
+    if garage and number(source) and Garages.at(source, garage.kind) == garage then
+        Page.show(source, garage.kind)
+    end
+end)
+
 -- ------------------------------------------------------------- the clock
 
 set_interval(5000, function()
@@ -174,11 +185,12 @@ on("resource_started", function()
     end
     started = true
     Page.commands()
-    Store.open(function(cars, keys, highest)
+    Store.open(function(cars, keys, highest, garages)
         if not cars then
             return print(`OWNED CARS ARE OFF: {keys}`)
         end
         Owned.load(cars, keys, highest)
+        Garages.load(garages)
         print(`{#cars} owned cars`)
         begin()
     end)

@@ -138,6 +138,8 @@ local function forget(car)
         Owned.byObject[car.object] = nil
         car.object = nil
         car.driver, car.leftAt = nil, nil
+        car.emptyAt, car.warned = nil, nil
+        Garages.truckGone(car)
     end
 end
 
@@ -147,6 +149,15 @@ local function lift(car)
     if id then
         world_car.remove(id)
     end
+end
+Owned.lift = lift
+
+-- Why nothing can be done with it in the world, or nil when it is there.
+function Owned.away(car)
+    if car.state == "out" then
+        return nil
+    end
+    return car.state == "garage" and "in_garage" or car.state == "impound" and "impounded" or "in_repair"
 end
 
 -- Whoever is here and has a key for it.
@@ -198,7 +209,7 @@ local function make(car)
     return id, why
 end
 
--- Puts it where its place says. Quiet when it is there already or in the shop.
+-- Puts it where its place says. Quiet when it is there already, or in the shop or a garage.
 function Owned.put(car)
     if car.object or car.state ~= "out" or car.owner == "" then
         return car.object ~= nil
@@ -229,14 +240,19 @@ end
 function Owned.move(car, place)
     lift(car)
     local spot = at(place, place.locked)
-    car.place = { x = place.x, y = place.y, z = place.z, heading = place.heading, zone = place.zone, spot = spot, earlier = car.place.earlier }
+    car.place = { x = place.x, y = place.y, z = place.z, heading = place.heading, zone = place.zone, spot = spot, earlier = car.place.earlier, garage = car.place.garage, tell = car.place.tell }
     Store.save(car)
     local ok = Owned.put(car)
     Keys.changed(car)
     return ok
 end
 
+-- To its garage. Before there are garages: to where it was last parked.
 function Owned.sendHome(car)
+    if Garages.active() then
+        Garages.store(car, Garages.home(car))
+        return true
+    end
     Owned.read(car, true)
     return Owned.move(car, home(car))
 end
@@ -266,11 +282,15 @@ function Owned.wreck(car, source)
     Keys.changed(car)
 end
 
+-- Without `minutes` it goes to the impound lot, once there is one.
 function Owned.tow(car, source, minutes)
-    if car.state ~= "out" then
-        return nil, "in_repair"
+    if Owned.away(car) then
+        return nil, Owned.away(car)
     elseif Owned.riders(car) > 0 then
         return nil, "somebody_inside"
+    elseif not minutes and Garages.active() then
+        Garages.impound(car, source)
+        return true
     end
     minutes = minutes or Config.tow_minutes
     Owned.read(car, true)
@@ -284,8 +304,12 @@ function Owned.tow(car, source, minutes)
 end
 
 function Owned.fixed(car)
-    if car.state == "out" then
+    if car.state ~= "wreck" and car.state ~= "tow" then
         return nil, "not_in_repair"
+    elseif Garages.active() then
+        local garage = Garages.home(car)
+        Garages.store(car, garage, "ok", `Your {car.label} is fixed. It's in {garage.name}.`)
+        return true
     end
     car.state, car.ready = "out", 0
     Owned.move(car, car.place.spot or at(car.place))
@@ -429,6 +453,7 @@ function Owned.take(car)
     lift(car)
     car.owner, car.ownerName, car.keys = "", "", {}
     car.state, car.since, car.ready, car.locked = "out", 0, 0, false
+    car.place.garage, car.place.tell = nil, nil
     Store.save(car, true)
     if car.number == 0 then
         Owned.byPlate[plateKey(car.plate)] = nil
@@ -453,7 +478,7 @@ function Owned.tick()
     end
     local time = os.time()
     for _, car in table.clone(Owned.list) do
-        if car.state ~= "out" then
+        if car.state == "wreck" or car.state == "tow" then
             if time >= car.ready and car.owner ~= "" then
                 Owned.fixed(car)
             end
@@ -466,12 +491,25 @@ function Owned.tick()
                 Owned.read(car, true)
                 Owned.parkedHere(car, false)
             end
+            if car.object then
+                Garages.watch(car)
+            end
         end
     end
 end
 
--- All of them at the start, those used last first.
+-- All of them at the start, those used last first. With garages, a car that was left
+-- out is in its garage again, and nobody pays for that.
 function Owned.placeAll()
+    if Garages.active() then
+        for _, car in Owned.list do
+            if car.owner ~= "" and car.state == "out" then
+                local garage = Garages.home(car)
+                Garages.store(car, garage, "ok", `The server restarted. Your {car.label} is back in {garage.name}.`)
+            end
+        end
+        return
+    end
     local list = {}
     for _, car in Owned.list do
         if car.owner ~= "" and car.state == "out" and not car.object then

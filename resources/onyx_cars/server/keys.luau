@@ -98,8 +98,8 @@ function Keys.toggle(source, id)
 end
 
 function Keys.lock(car, locked)
-    if car.state ~= "out" then
-        return nil, "in_repair"
+    if Owned.away(car) then
+        return nil, Owned.away(car)
     end
     if car.object then
         local ok, why = car_lock(car.object, locked)
@@ -246,6 +246,7 @@ function Keys.moved(source)
     Keys.inside[source] = car
     if car then
         car.leftAt = nil
+        Garages.sat(car, source)
         if p.car.driver then
             car.used = os.time()
             if car.driver ~= source or not Keys.held[source] then

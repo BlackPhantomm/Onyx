@@ -119,7 +119,8 @@ function Api()
         end
         Owned.log(`{invoking()} gave {car.ownerName} a {car.label}, plate {car.plate}`, source, car, { script = invoking() })
         if not options.quiet then
-            Say(source, "ok", `You own a {car.label} now. Plate {car.plate}.`)
+            local more = Garages.active() and " Garages are on your map." or ""
+            Say(source, "ok", `You own a {car.label} now. Plate {car.plate}.{more}`)
         end
         return Page.view(car)
     end))
@@ -166,11 +167,13 @@ function Api()
         return Keys.lock(car, locked)
     end))
 
-    -- Next to somebody. Not while someone is in it.
+    -- Next to somebody, also out of a garage or the impound lot. Not while someone is in it.
     provide("BringCar", withCar(function(car, source)
         local p = by(source) and player(source)
         if not p or not p.pos then
             return nil, "not_loaded"
+        elseif Garages.of(car) then
+            return Garages.release(car, Owned.before(p))
         elseif car.state ~= "out" then
             return nil, "in_repair"
         elseif Owned.riders(car) > 0 then
@@ -182,15 +185,29 @@ function Api()
         end
         return true
     end))
-    -- Back to where it was last parked, also with somebody in it.
+    -- To its garage, also with somebody in it. Before there are garages and an impound
+    -- lot: back to where it was last parked. true, and the garage's name when it is in one.
     provide("SendHome", withCar(function(car)
-        if car.state ~= "out" then
-            return nil, "in_repair"
+        if Owned.away(car) then
+            return nil, Owned.away(car)
         end
         if not Owned.sendHome(car) then
             return nil, "no_place"
         end
-        return true
+        local garage = Garages.of(car)
+        return true, garage and garage.name
+    end))
+    -- Out of the impound lot to its garage. Nobody pays.
+    provide("FreeCar", withCar(function(car)
+        if car.state ~= "impound" then
+            return nil, "not_impounded"
+        end
+        local garage = Garages.home(car)
+        if not garage then
+            return nil, "no_garage"
+        end
+        Garages.store(car, garage, "ok", `Your {car.label} is back in {garage.name}. Nothing was charged.`)
+        return true, garage.name
     end))
     -- Out of the shop at once.
     provide("RepairCar", withCar(function(car)
@@ -201,6 +218,51 @@ function Api()
         if minutes ~= nil and (type(minutes) ~= "number" or not (minutes >= 0 and minutes <= 10080)) then
             return nil, "bad_value"
         end
-        return Owned.tow(car, nil, minutes)
+        return Owned.tow(car, nil, minutes or Config.tow_minutes)
+    end))
+
+    -- Garages, then the impound lot: id, kind, name, spots, cars, x, y, z, heading, zone.
+    provide("GetGarages", function()
+        local why = Owned.why()
+        if why then
+            return nil, why
+        end
+        return Garages.all(), Garages.active()
+    end)
+
+    -- Where somebody stands, or the car they sit in: cars come out there.
+    local function made(garage, why)
+        return garage and Garages.view(garage), why
+    end
+    provide("MakeGarage", guarded(function(source, name)
+        return made(Garages.make(source, name))
+    end))
+    -- There is one lot. Called again, it moves here.
+    provide("PutImpound", guarded(function(source)
+        return made(Garages.makeLot(source))
+    end))
+
+    local function withGarage(fn)
+        return guarded(function(id, ...)
+            local garage = type(id) == "number" and Garages.list[id]
+            if not garage then
+                return nil, "no_such_garage"
+            end
+            return fn(garage, ...)
+        end)
+    end
+    provide("AddGarageSpot", withGarage(function(garage, source)
+        return made(Garages.addSpot(source, garage))
+    end))
+    provide("RenameGarage", withGarage(function(garage, name)
+        return made(Garages.rename(garage, name))
+    end))
+    -- Its cars go to the nearest other garage. How many, and that garage's name.
+    provide("RemoveGarage", withGarage(function(garage)
+        local cars, to = Garages.remove(garage)
+        if not cars then
+            return nil, to
+        end
+        return cars, to and to.name
     end))
 end
