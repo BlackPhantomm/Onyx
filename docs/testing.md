@@ -27,7 +27,8 @@ together are in its repo: `tests/onyx.test.mjs`.
 Four of the files don't need the server:
 
 - `tests/page.test.mjs`, `tests/characters_page.test.mjs` and `tests/cars_page.test.mjs`
-  click through the admin menu, the character screen and My cars in a real browser. They need Playwright.
+  click through the admin menu, the character screen, My cars, the garage and the impound
+  lot in a real browser. They need Playwright.
   `SHOTS=<folder>` also saves pictures.
 - `tests/client.test.mjs` runs the scripts of the game's side with a stand-in for
   the game. It needs the [luau](https://github.com/luau-lang/luau/releases)

@@ -1,19 +1,21 @@
 # Handoff
 
-Onyx 0.10.0, branch `core-base`. Functions: docs/api.md. Tests: docs/testing.md, all passed. Look functions up in FasterMP's own docs (its repo, `docs/modding/`), not SixStarMP's.
+Onyx 0.11.0, branch `core-base`. Functions: docs/api.md. Tests: docs/testing.md, all passed. Look functions up in FasterMP's own docs (its repo, `docs/modding/`), not SixStarMP's.
 
 ## Done
 - Core: players, money, jobs, staff ranks, shared data, log, permissions for scripts
 - Characters, 3 for each player (`onyx_characters`), and gangs (`onyx/gangs/`)
 - Items through Phantom Inventory 0.12.0 (its repo, branch `onyx`; its tests: `tests/onyx.test.mjs`)
 - The game's stores and ATMs with Onyx money (`onyx_stores`), on the bundled `wallet`
-- Owned cars, keys, lock, wrecks and tow truck (`onyx_cars`, F6), saved in its own database
+- Owned cars, keys, lock and wrecks (`onyx_cars`, F6), saved in its own database
+- Garages, 10-minute tow and impound lot (same script), made in the staff menu, World. Design: docs/garages.md
 - Admin menu (`onyx_admin`, F10) with cars to keep, example (`onyx_example`)
 
 ## Not tested in the game
 Nothing has been. Check first: the screens (mouse, keys, focus, and if the owner likes the look), holding players still while they pick, their own zone, every admin action, cash and
 switching characters in the inventory (its TESTING.md). Stores: `/bought` for the real codes, if food
 leaves the game's bag, one buy that gives many (ammo), taking cash out at an ATM with $20,000 showing, being busted (paid twice?). Cars: U and Left Alt, the engine staying off, a wreck, and "Write down its look" on a tuned car.
+Garages: the height of the signs and rings, the map marks, the people, E and F, cars coming out on their spots, the tow truck, "Go there".
 
 ## Decisions
 - Money, job, gang, items and script data belong to the character. Staff ranks and bans to the player.
@@ -23,16 +25,15 @@ leaves the game's bag, one buy that gives many (ammo), taking cash out at an ATM
 - Stores: the game takes the money, Onyx books it or puts it back. Payouts off. Only listed
   things go to the inventory, at our price. Guns stay in the game. $20,000 cash shows at most.
 - Scripts must be allowed to change money, jobs, gangs, items, cars or characters (`config/access.luau`).
-- Gangs: no pay or duty, bosses can't invite yet. Two examples.
+- Gangs: no pay or duty, bosses can't invite yet. The all-in-one HUD waits until asked for.
 - With XEL on the server, XEL keeps money, items, jobs and characters. Gangs and owned cars are off until chunk 7.
-- Owned cars belong to the character and are never deleted. Wreck 10 min, one of one 60, tow 10.
+- Owned cars belong to the character and are never deleted. Wreck 10 min, one of one 60.
+- Left empty 10 minutes outside a garage: towed, $250. After a restart it is in its garage, free.
   Numbered cars: never more than `count`. No selling between players yet.
-- Ranks come from the server's permissions, `onyx.rank.<name>`, never from names. Giving a car, taking it and finishing a repair is admin and up, bringing is mod.
+- Ranks come from the server's permissions, `onyx.rank.<name>`, never from names. Admin and up: garages, giving or taking a car, finishing a repair, freeing one. Mod: bringing one, sending it home.
 - One car resource with sections. QBCore, then Qbox, ESX only if asked. Pages: map-table look, 1600x900 scaled, teal #2ee6c8, amber #ffb547, rose #ff5d7d.
-- The all-in-one HUD waits until asked for.
 
 ## Chunks, in order
-5. Garages, 10-minute tow, impound lot: design approved, nothing built yet. Plan: docs/garages.md
 6. Doors and the shared "who is nearby" check
 7. XEL: scripts written once work on both. 8. QBCore scripts, then Qbox
 9. Settings panel in the game, 10. starter script, docs, release

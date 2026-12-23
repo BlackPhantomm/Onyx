@@ -353,8 +353,10 @@ Reading is open to every script. All of it is `call("onyx_cars", ...)`:
 | `"GetFreePlate"` | The next free plate |
 
 A car is `{ id, name, label, plate, model, section, section_label, number, count, owner,
-owner_name, state, locked, object, since, ready_in }`. `state` is `"out"`, or `"wreck"` or
-`"tow"` while it is in repair, with `ready_in` in seconds. `number` and `count` are the
+owner_name, state, locked, object, since, ready_in, garage, garage_name, tow_in }`. `state` is
+`"out"`, `"garage"`, `"impound"`, or `"wreck"` or `"tow"` while it is in repair, with `ready_in`
+in seconds. `garage` and `garage_name` are where it is stored, `tow_in` the seconds until an
+empty car outside is towed. `object` is nil while it isn't out. `number` and `count` are the
 1 of 3.
 
 These need the right `cars` and are written to the log:
@@ -365,9 +367,10 @@ These need the right `cars` and are written to the log:
 | `"TakeCar", id, { text }?` | They stop owning it and all keys stop working. A numbered car is free again. `text` tells them |
 | `"GiveKey", id, source`, `"TakeKey", id, source` | |
 | `"SetLocked", id, true` | |
-| `"BringCar", id, source` | Next to that player. Not while someone is in it |
-| `"SendHome", id` | Back to where it was last parked |
-| `"SendToRepair", id, minutes?` | As the tow truck does |
+| `"BringCar", id, source` | Next to that player, also out of a garage or the impound lot. Not while someone is in it |
+| `"SendHome", id` | Into the garage it was in last, or else the nearest. Gives true and its name. Without garages, back to where it was parked, and only true |
+| `"FreeCar", id` | Out of the impound lot into its garage, for free. Gives true and the garage's name |
+| `"SendToRepair", id, minutes?` | Into the repair shop. Without minutes as long as `tow_minutes` |
 | `"RepairCar", id` | Out of the shop at once |
 
 ```lua
@@ -379,6 +382,24 @@ end
 
 If the car costs money, take it first and give it back when `car` is nil.
 With XEL on the server, all of this gives `xel_keeps_it`.
+
+### Garages and the impound lot
+
+`call("onyx_cars", "GetGarages")` gives the list, whether cars are towed (there is a garage and an
+impound lot), and how far apart garages must be. Each is `{ id, kind, name, spots, cars, nearest,
+x, y, z, heading, zone }`: `kind` is `"garage"` or `"impound"`, `spots` and `cars` are how many,
+`nearest` is the garage its cars go to when it is removed.
+
+These need the right `cars` too. `source` is a player who stands, or sits in a car, where cars
+should come out, facing the way they should face:
+
+| Call | |
+|---|---|
+| `"MakeGarage", source, name` | A new garage |
+| `"PutImpound", source` | The impound lot. There is one: made again, it moves |
+| `"AddGarageSpot", id, source` | Another place where its cars come out |
+| `"RenameGarage", id, name` | |
+| `"RemoveGarage", id` | Gives how many cars moved, and the garage they went to |
 
 ## Reasons
 
@@ -424,6 +445,9 @@ With XEL on the server, all of this gives `xel_keeps_it`.
 | `bad_plate`, `plate_taken`, `no_plates_left` | A plate is 1 to 8 letters, digits and spaces |
 | `bad_place`, `no_place` | Not numbers, or FasterMP has no place for the car yet, such as right after joining |
 | `in_repair`, `not_in_repair`, `somebody_inside` | |
+| `in_garage`, `impounded`, `not_impounded` | |
+| `no_garage`, `no_such_garage`, `last_garage` | The last one stays while cars are in it |
+| `name_taken`, `too_near`, `too_far`, `spot_there` | For a garage: names are 1 to 32 letters. Garages are 30 m apart, spots 3 m, and a spot is at most 100 m from its garage |
 | `has_key`, `is_owner`, `no_key`, `too_many_keys` | At most 20 keys for a car |
 
 If Onyx isn't running, `call` gives `nil` and FasterMP's own words.

@@ -128,6 +128,14 @@ it with Left Alt.
 
 - A car stays where it was left, also after a restart. Without a key a locked car can't be
   opened, and its engine won't start.
+- **Garages and the impound lot** are made in the game. In the admin menu, open World, stand
+  where cars should come out and press "Make a garage here", then "Put the impound lot
+  here" somewhere else. Admin and up.
+- F on the person at a garage opens it. On a spot, in a car you have a key for, E puts the
+  car away. `/garage`, `/garage in` and `/impound` do the same.
+- **An empty car outside a garage is towed after 10 minutes**, with a warning before. It costs
+  $250 at the impound lot to get it back, and that never goes up. Nothing is towed until there
+  is a garage and an impound lot. The times and the price are in `onyx_cars/config.luau`.
 - **A wreck is never gone.** It comes back whole after 10 minutes in repair, a one of one
   after 60. The times are in `onyx_cars/config.luau`.
 - **One of ones** go in `onyx_cars/sections/custom.luau` with `count = 1`. Sit a player in
@@ -140,7 +148,7 @@ it with Left Alt.
 ![The admin menu](docs/onyx-admin.jpg)
 
 F10 or `/admin` opens it, for staff only. It has the players, cars to borrow or to keep, the
-weather and the time, bans, restarting scripts and the log.
+weather and the time, garages and the impound lot, bans, restarting scripts and the log.
 
 - **Who is staff** is set in the server console, with FasterMP's permissions. To
   make everybody in `group.moderator` a moderator:

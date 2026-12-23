@@ -20,7 +20,7 @@ Config = {
     repair_minutes = 10,
     one_of_one_minutes = 60,
 
-    -- Garages and the impound lot are made in the game, by staff: F7, World. Until there
+    -- Garages and the impound lot are made in the game, by staff: F10, World. Until there
     -- is at least one of each no car is towed, and "Send a tow truck" brings a car back
     -- after this many minutes.
     tow_minutes = 10,
