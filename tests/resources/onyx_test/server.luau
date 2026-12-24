@@ -59,6 +59,143 @@ end
 
 local steps = {}
 
+-- The shipped job files (tests/jobfiles.test.mjs).
+local function jobsByName()
+    local jobs = {}
+    for _, job in Onyx.GetJobs() do
+        jobs[job.name] = job
+    end
+    return jobs
+end
+function steps.shippedJobs()
+    local jobs = jobsByName()
+    local sections = { taxi = "services", fisher = "services", courier = "services", cardealer = "services", mechanic = "mechanic" }
+    for name, section in sections do
+        local job = jobs[name]
+        same(job ~= nil, true, `{name} is listed`)
+        same(job.section, section, `section of {name}`)
+        same(job.account, true, `account of {name}`)
+        same(job.grades[#job.grades].boss, true, `boss of {name}`)
+    end
+    same(Onyx.GetCompanyMoney("taxi"), 0)
+end
+function steps.ownJob()
+    local jobs = jobsByName()
+    same({ jobs.taxi.label, jobs.taxi.section, jobs.taxi.account }, { "My cabs", "mine", false })
+    same(jobs.fisher.section, "services")
+end
+function steps.mechanicOff()
+    local jobs = jobsByName()
+    same(jobs.mechanic, nil, "mechanic")
+    same(jobs.taxi ~= nil, true, "taxi is listed")
+end
+
+-- The police have a company account, the truckers have none.
+local companySeen = {}
+Onyx.OnCompanyMoneyChanged(function(...)
+    table.insert(companySeen, { ... })
+end)
+function steps.company(name)
+    local p = byName(name)
+    same(Onyx.GetCompanyMoney("police"), 0, "start")
+    local companies = { "police", "ambulance", "taxi", "fisher", "courier", "cardealer", "mechanic" }
+    local listed = {}
+    for _, job in Onyx.GetJobs() do
+        listed[job.name] = true
+        same(job.account, table.find(companies, job.name) ~= nil, `account of {job.name}`)
+    end
+    for _, wanted in companies do
+        same(listed[wanted], true, `{wanted} is listed`)
+    end
+    same(Onyx.AddCompanyMoney("police", 1000, "Grant"), 1000)
+    same(Onyx.RemoveCompanyMoney("police", 400), 600)
+    refuses("not_enough", Onyx.RemoveCompanyMoney("police", 601))
+    refuses("too_much", Onyx.AddCompanyMoney("police", 1e12))
+    for _, bad in { 0, -5, 1.5, 0 / 0, math.huge, 1e13, "5", false } do
+        refuses("bad_amount", Onyx.AddCompanyMoney("police", bad))
+        refuses("bad_amount", Onyx.RemoveCompanyMoney("police", bad))
+        refuses("bad_amount", p:PayCompany("police", "cash", bad))
+        refuses("bad_amount", p:PayFromCompany("police", "cash", bad))
+    end
+    refuses("bad_amount", Onyx.AddCompanyMoney("police"))
+    for _, none in { "trucker", "astronaut", "", "po lice", 5, false, {} } do
+        refuses("no_such_company", Onyx.GetCompanyMoney(none))
+        refuses("no_such_company", Onyx.AddCompanyMoney(none, 5))
+        refuses("no_such_company", Onyx.RemoveCompanyMoney(none, 5))
+        refuses("no_such_company", p:PayCompany(none, "cash", 5))
+        refuses("no_such_company", p:PayFromCompany(none, "cash", 5))
+    end
+    refuses("no_such_company", Onyx.GetCompanyMoney())
+    same(Onyx.GetCompanyMoney("police"), 600, "after what was refused")
+
+    -- Between a player and the company: both sides, or neither.
+    same({ p:PayCompany("police", "cash", 200, "Fine") }, { 300, 800 })
+    refuses("not_enough", p:PayCompany("police", "cash", 301))
+    refuses("no_such_account", p:PayCompany("police", "gold", 5))
+    refuses("no_such_account", p:PayFromCompany("police", "gold", 5))
+    refuses("not_enough", p:PayFromCompany("police", "bank", 801))
+    same({ Onyx.GetCompanyMoney("police"), p:GetMoney("cash"), p:GetMoney("bank") }, { 800, 300, 2500 }, "nothing half done")
+    same({ p:PayFromCompany("police", "bank", 800, "Bonus") }, { 3300, 0 })
+    refuses("not_enough", p:PayFromCompany("police", "bank", 1))
+    -- The player is full: the company keeps its money.
+    same(Onyx.AddCompanyMoney("police", 50), 50)
+    same(p:SetMoney("bank", 1e12), 1e12)
+    refuses("too_much", p:PayFromCompany("police", "bank", 1))
+    same(Onyx.GetCompanyMoney("police"), 50)
+    -- The company is full: the player keeps theirs.
+    same(Onyx.AddCompanyMoney("police", 1e12 - 50), 1e12)
+    refuses("too_much", p:PayCompany("police", "cash", 1))
+    same(p:GetMoney("cash"), 300)
+    same(Onyx.RemoveCompanyMoney("police", 1e12 - 750, "Back to earth"), 750)
+    same(p:SetMoney("bank", 3300), 3300)
+end
+
+function steps.companyevents(name)
+    local p = byName(name)
+    same(companySeen[1], { "police", 1000, 1000, "Grant" })
+    same(companySeen[2], { "police", 600, -400, "no reason given" })
+    same(companySeen[3], { "police", 800, 200, "Fine", p.source })
+    same(companySeen[4], { "police", 0, -800, "Bonus", p.source })
+    same(#companySeen, 7, "nothing is told of what was refused")
+end
+
+function steps.companyis(name, amount)
+    same(Onyx.GetCompanyMoney(name), tonumber(amount))
+end
+
+function steps.companyadd(name, amount)
+    same(type(Onyx.AddCompanyMoney(name, tonumber(amount), "More")), "number")
+end
+
+-- Both have a row of some 440 KiB to save, more than one transaction takes, and the
+-- second pays the company.
+function steps.companybig(a, b)
+    local big = string.rep("x", 8000)
+    for _, p in { byName(a), byName(b) } do
+        for i = 1, 55 do
+            same(p:Set(`big{i}`, big, { save = true }), true)
+        end
+    end
+    same({ byName(b):PayCompany("police", "cash", 100, "Fee") }, { 400, 100 })
+end
+
+function steps.companyloading()
+    refuses("loading", Onyx.GetCompanyMoney("police"))
+    refuses("loading", Onyx.AddCompanyMoney("police", 5))
+    refuses("loading", Onyx.RemoveCompanyMoney("police", 5))
+    refuses("loading", call("onyx", "PayCompany", 1, "police", "cash", 5))
+    refuses("loading", call("onyx", "PayFromCompany", 1, "police", "cash", 5))
+end
+
+function steps.companyxel(name)
+    local p = byName(name)
+    refuses("xel_keeps_it", Onyx.GetCompanyMoney("police"))
+    refuses("xel_keeps_it", Onyx.AddCompanyMoney("police", 5))
+    refuses("xel_keeps_it", Onyx.RemoveCompanyMoney("police", 5))
+    refuses("xel_keeps_it", p:PayCompany("police", "cash", 5))
+    refuses("xel_keeps_it", p:PayFromCompany("police", "cash", 5))
+end
+
 -- Ann starts with $500 cash and $2,500 in the bank.
 function steps.change(name)
     local p = byName(name)
@@ -358,7 +495,7 @@ function steps.jobs(a)
     same(p:GetJob().grade.boss, true)
     same(player_data.get(p.source, "onyx:job").grade.label, "Chief")
     same(player_data.is_private(p.source, "onyx:job"), true)
-    same(#Onyx.GetJobs(), 4)
+    same(#Onyx.GetJobs(), 9)
 end
 
 function steps.jobevents(a)
@@ -565,6 +702,64 @@ function ops.leave(source)
     local ok, why = Onyx.LeaveCharacter(source)
     return tostring(ok or why)
 end
+-- Those who are away too (tests/members.test.mjs). `c members x police`.
+function ops.members(_, job, _, _, _, done)
+    return Onyx.GetJobMembers(job, function(list, why)
+        local out = {}
+        for _, m in list or {} do
+            table.insert(out, `{m.character} {m.name} {m.grade} {m.gradeLabel} {m.here}`)
+        end
+        done(list and table.concat(out, "; ") or why)
+    end)
+end
+-- Two who ask at once both hear it.
+function ops.members2(_, job, _, _, _, done)
+    local first
+    Onyx.GetJobMembers(job, function(list) first = #list end)
+    return Onyx.GetJobMembers(job, function(list) done(`{first} {#list}`) end)
+end
+function ops.char(_, id, _, _, _, done)
+    return Onyx.GetCharacter(tonumber(id) or id, function(c, why)
+        done(c and `{c.name} {c.job.name} {c.job.grade.level} {c.job.grade.label} {c.here} {c.source}` or why)
+    end)
+end
+function ops.setjob(_, id, job, grade, _, done)
+    return Onyx.SetCharacterJob(tonumber(id) or id, job, tonumber(grade), function(ok, why)
+        done(tostring(ok or why))
+    end)
+end
+-- While a character is being opened, what is saved of it stays as it is.
+function ops.busy(source, first)
+    local id = byFirst(source, first)
+    same(Onyx.PickCharacter(source, id), true)
+    return (select(2, Onyx.SetCharacterJob(id, "police", 0)))
+end
+function ops.badaway()
+    local function fn() end
+    for _, id in { 0, -1, 1.5, "1", {}, 2 ^ 60 } do
+        refuses("bad_value", Onyx.GetCharacter(id, fn))
+        refuses("bad_value", Onyx.SetCharacterJob(id, "police", 0, fn))
+    end
+    refuses("bad_value", Onyx.GetCharacter(1))
+    refuses("bad_value", Onyx.GetJobMembers("police"))
+    refuses("bad_value", Onyx.SetCharacterJob(1, "police", 0, "x"))
+    for _, name in { "unemployed", "nope", 5 } do
+        refuses("no_such_job", Onyx.GetJobMembers(name, fn))
+    end
+    refuses("no_such_job", Onyx.SetCharacterJob(1, "nope", 0, fn))
+    refuses("no_such_job", Onyx.SetCharacterJob(1, nil, 0, fn))
+    for _, grade in { 5, -1, 1.5, "1" } do
+        refuses("no_such_grade", Onyx.SetCharacterJob(1, "police", grade, fn))
+    end
+    return "ok"
+end
+function ops.awayxel()
+    local function fn() end
+    refuses("xel_keeps_it", Onyx.GetJobMembers("police", fn))
+    refuses("xel_keeps_it", Onyx.GetCharacter(1, fn))
+    refuses("xel_keeps_it", Onyx.SetCharacterJob(1, "police", 0, fn))
+    return "ok"
+end
 function ops.set(source, key, value)
     local p = Onyx.GetPlayer(source)
     same(p:Set(key, value, { save = true, sync = "all" }), true)
@@ -635,6 +830,63 @@ end
 
 function steps.xelitems(name)
     refuses("xel_keeps_it", byName(name):BuyItem("water", 1, "cash", 5))
+end
+
+-- One script asking for another one.
+function steps.asno(name)
+    refuses("not_allowed", call("onyx", "As", "onyx_admin", "AddMoney", byName(name).source, "cash", 5, "x"))
+    same(call("onyx", "IsGoBetween"), false, "on the list")
+    same(byName(name):GetMoney("cash"), 500, "cash")
+end
+
+function steps.asask(name)
+    local source = byName(name).source
+    refuses("not_allowed", call("onyx", "As", "some_shop", "AddMoney", source, "cash", 5, "x"))
+    refuses("not_allowed", call("onyx", "As", "some_shop", "SetJob", source, "police", 1))
+    refuses("no_such_function", call("onyx", "As", "some_shop", "Nope", source))
+    refuses("no_such_function", call("onyx", "As", "some_shop", "As", "onyx_admin", "GetRank", source))
+    refuses("bad_script", call("onyx", "As", "", "GetRank", source))
+    same(call("onyx", "IsGoBetween"), true, "on the list")
+    same(call("onyx", "IsGoBetween", "onyx_admin"), false, "another one on the list")
+    same(call("onyx", "As", "some_shop", "GetMoney", source, "cash"), 500, "reading")
+end
+
+-- While it is changed another script hears of it. That one doesn't get the name as well.
+function steps.asmay(name)
+    local source = byName(name).source
+    same(call("onyx", "As", "some_shop", "AddMoney", source, "cash", 25, "A tip"), 525, "as the shop")
+    same(call("onyx", "IsAllowed", "jobs"), true, "itself again")
+end
+
+function steps.aslog()
+    same({ seen.log.script, seen.log.category }, { "some_shop", "money" }, "in the log")
+end
+
+function steps.keeps(name)
+    same(Onyx.KeepsMoney(), true, "Onyx keeps it")
+    same(byName(name):AddMoney("cash", 5, "x"), 505, "adding")
+end
+
+function steps.exchange(name)
+    local p = byName(name)
+    local function deal(d, why) return Onyx.Exchange(p.source, d, why or "Deal") end
+    same(deal({ give = { { name = "mask", count = 2 }, { name = "scrap", count = 3 } }, money = -20 }), true, "bought two things")
+    same({ p:CountItem("mask"), p:CountItem("scrap"), p:GetMoney("cash") }, { 2, 3, 480 }, "after")
+    refuses("not_enough", deal({ give = { { name = "mask", count = 1 } }, money = -481 }))
+    refuses("missing", deal({ take = { { name = "mask", count = 1 }, { name = "scrap", count = 4 } }, money = 5 }))
+    refuses("no_such_account", deal({ take = { { name = "mask", count = 1 } }, money = 5, account = "gold" }))
+    refuses("use_money", deal({ give = { { name = "cash", count = 1 } } }))
+    refuses("bad_count", deal({ give = { { name = "mask", count = -1 } } }))
+    refuses("bad_amount", deal({ give = { { name = "mask", count = 1 } }, money = 0.5 }))
+    refuses("bad_value", deal({}))
+    refuses("bad_value", deal({ give = { mask = 1 } }))
+    same({ p:CountItem("mask"), p:CountItem("scrap"), p:GetMoney("cash") }, { 2, 3, 480 }, "nothing changed")
+    same(deal({ take = { { name = "mask", count = 1 } }, give = { { name = "lockpick", count = 1 } }, money = 7, account = "bank" }), true, "traded")
+    same({ p:CountItem("mask"), p:CountItem("lockpick"), p:GetMoney("bank") }, { 1, 1, 2507 }, "traded, after")
+    same(deal({ money = 3 }), true, "money alone")
+    refuses("not_allowed", call("onyx", "As", "some_shop", "Exchange", p.source, { money = 5 }, "x"))
+    refuses("not_allowed", call("onyx", "As", "some_shop", "Exchange", p.source, { give = { { name = "mask", count = 1 } } }, "x"))
+    same(p:GetMoney("cash"), 483, "at the end")
 end
 
 -- And without it.
@@ -760,4 +1012,35 @@ register_command("t", function(source, args)
     end
     local ok, err = pcall(steps[args[1]], args[2], args[3])
     print(ok and `PASS {args[1]}` or `FAIL {args[1]}: {err}`)
+end)
+-- `ui 1 Menu {"title":"Shop"}` asks player 1 through the SDK and prints what comes back.
+register_command("ui", function(_, args, raw)
+    local def = json.decode(string.match(raw, "^ui %S+ %S+ (.+)$") or "null")
+    local p = Onyx.GetPlayer(tonumber(args[1]))
+    if args[2] == "Notify" then
+        return print("ASKED", json.encode({ p:Notify(table.unpack(def)) }))
+    end
+    if args[2] == "Close" then
+        return print("ASKED", json.encode({ p:Close(def) }))
+    end
+    local ok, why = p[args[2]](p, def, function(...)
+        print(`GOT {args[2]} {json.encode({ ... })} of {select("#", ...)}`)
+    end)
+    print(`ASKED {ok} {why}`)
+end)
+-- `sdk GetPlaces ["shop"]` calls Onyx.GetPlaces("shop") and prints what it gives.
+register_command("sdk", function(_, args, raw)
+    local values = json.decode(string.match(raw, "^sdk %S+ (.+)$") or "[]")
+    -- What only a player has, such as SetJob, is asked of the player with that number.
+    if not Onyx[args[1]] then
+        local who = Onyx.GetPlayer(table.remove(values, 1))
+        return print("RESULT", json.encode({ who[args[1]](who, table.unpack(values)) }))
+    end
+    print("RESULT", json.encode({ Onyx[args[1]](table.unpack(values)) }))
+end)
+-- `placetype shop {"label":"Shop"}` makes a kind of place, and prints who uses one.
+register_command("placetype", function(_, args, raw)
+    print("RESULT", json.encode({ Onyx.RegisterPlace(args[1], json.decode(string.match(raw, "^placetype %S+ (.+)$")), function(source, place, how)
+        print(`USED {args[1]} {source} {how} {json.encode(place)}`)
+    end) }))
 end)

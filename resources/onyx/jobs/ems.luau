@@ -3,7 +3,7 @@ JobSection("ems", {
     enabled = true,
     jobs = {
         {
-            name = "ambulance", label = "EMS",
+            name = "ambulance", label = "EMS", account = true,
             grades = {
                 { label = "Trainee", pay = 150 },
                 { label = "Paramedic", pay = 250 },

@@ -2,7 +2,7 @@
 // FasterMP's own test bots join. Only the game is missing.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { appendFileSync, cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +24,7 @@ export class Server {
     this.bots = [];
     const to = join(this.dir, 'resources');
     mkdirSync(to);
-    for (const name of ['onyx', 'onyx_cars', 'onyx_example', 'onyx_admin', 'onyx_characters', 'onyx_stores']) cpSync(join(root, 'resources', name), join(to, name), { recursive: true });
+    for (const name of ['onyx', 'onyx_cars', 'onyx_example', 'onyx_admin', 'onyx_characters', 'onyx_stores', 'onyx_ui']) cpSync(join(root, 'resources', name), join(to, name), { recursive: true });
     for (const name of ['onyx_test', 'onyx_fivem']) cpSync(join(here, 'resources', name), join(to, name), { recursive: true });
     cpSync(join(root, 'resources/onyx/sdk/onyx.luau'), join(to, 'onyx_test/onyx.luau'));
     for (const [from, name] of extra) cpSync(from, join(to, name), { recursive: true });
@@ -88,7 +88,8 @@ export class Server {
   }
   // Lines that say a script went wrong.
   errors() {
-    return this.lines.filter(l => /error|CAN'T SAVE|COULDN'T LOAD|NOT STARTED|couldn't/i.test(l) && !/FAIL/.test(l));
+    // " SENT " is what a probe prints of a message to a game, such as a notice of the kind "error".
+    return this.lines.filter(l => /error|CAN'T SAVE|COULDN'T LOAD|NOT STARTED|couldn't/i.test(l) && !/FAIL| SENT /.test(l));
   }
   async kill() {
     if (this.process?.exitCode === null && this.process.signalCode === null) {
@@ -117,3 +118,10 @@ export async function withServer(options, fn) {
     await s.remove();
   }
 }
+
+// The probe goes in first, so onyx_ui works with its net and player.
+export const uiProbe = to => {
+  copyFileSync(join(root, 'tests/resources/ui_probe.luau'), join(to, 'onyx_ui/probe.luau'));
+  const manifest = join(to, 'onyx_ui/resource.toml');
+  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('server_scripts = [', 'server_scripts = ["probe.luau", '));
+};

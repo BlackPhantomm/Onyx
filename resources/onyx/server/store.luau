@@ -4,6 +4,8 @@ Store = {
     players = {},   -- [row] = record that has to be written, see record.row
     writing = {},   -- [row] = record that is being written
     globals = {},   -- [key] = true
+    companies = {}, -- [name] = true: a company account whose balance has to be written
+    first = {},     -- [row] = true: written before the others, see Store.together
     logs = {},
     busy = false,
     timer = nil,
@@ -19,10 +21,13 @@ local TABLES = {
     p = { name = "players", seen = "last_seen" },
 }
 
--- Everybody who changed goes in one transaction, so that money that went from one
--- player to another is saved for both or for neither. A statement takes 250
--- values, so 100 players at 2 each.
+-- Everybody who changed goes in one transaction, up to 400 KiB of it. The two sides of
+-- a payment (Store.together, and a company's account) are written first, so money that
+-- went from one to another is saved for both or for neither. Only when more of those
+-- wait at once than one transaction takes can the two land in different ones. A
+-- statement takes 250 values, so 100 players at 2 each.
 local PLAYERS_EACH = 100
+local COMPANIES_EACH = 100
 local function savePlayers(kind, count)
     local t = TABLES[kind]
     local rows = table.concat(table.create(count, "(?, ?)"), ", ")
@@ -39,6 +44,11 @@ function Store.open(done)
             first_seen INTEGER NOT NULL,
             last_seen INTEGER NOT NULL)]],
         [[CREATE TABLE IF NOT EXISTS globals(key TEXT PRIMARY KEY, entry TEXT NOT NULL)]],
+        -- The money of a job. A row is never deleted: a job that is switched off and
+        -- comes back finds what it had.
+        [[CREATE TABLE IF NOT EXISTS companies(
+            name TEXT PRIMARY KEY,
+            balance INTEGER NOT NULL DEFAULT 0 CHECK(balance BETWEEN 0 AND 1000000000000))]],
         [[CREATE TABLE IF NOT EXISTS logs(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             at INTEGER NOT NULL,
@@ -78,7 +88,14 @@ function Store.open(done)
                 if wrong then
                     return done(nil, wrong)
                 end
-                db.all("SELECT key, entry FROM globals", done)
+                db.all("SELECT name, balance FROM companies", function(companies, why)
+                    if not companies then
+                        return done(nil, why)
+                    end
+                    db.all("SELECT key, entry FROM globals", function(globals, err)
+                        done(globals, err, companies)
+                    end)
+                end)
             end
             if #rows > 0 then
                 return read()
@@ -233,7 +250,7 @@ local function encodeRecord(record)
 end
 
 local function nextBatch()
-    local batch = { list = {}, players = {}, globals = {}, logs = {}, bytes = 0 }
+    local batch = { list = {}, players = {}, first = {}, companies = {}, globals = {}, logs = {}, bytes = 0 }
     local function full()
         return #batch.list >= BATCH_ITEMS or batch.bytes >= BATCH_BYTES
     end
@@ -242,11 +259,24 @@ local function nextBatch()
         batch.bytes += size
     end
 
-    local waiting, size = { c = {}, p = {} }, 0
-    for row, record in Store.players do
-        if size >= BATCH_BYTES then
+    -- Company accounts first: a few bytes each, and the balance as it is now.
+    local names, balances = {}, {}
+    for name in Store.companies do
+        if #names == COMPANIES_EACH then
             break
         end
+        table.insert(names, name)
+        table.insert(balances, name)
+        table.insert(balances, Companies.balance[name] or 0)
+    end
+    if #names > 0 then
+        local rows = table.concat(table.create(#names, "(?, ?)"), ", ")
+        add(`INSERT INTO companies(name, balance) VALUES {rows} ON CONFLICT(name) DO UPDATE SET balance = excluded.balance`, balances, 0)
+        batch.companies = names
+    end
+
+    local waiting, size = { c = {}, p = {} }, 0
+    local function take(row, record)
         local kind, text = string.sub(row, 1, 1), encodeRecord(record)
         local values = waiting[kind]
         table.insert(values, tonumber(string.sub(row, 2)))
@@ -256,6 +286,24 @@ local function nextBatch()
         if #values == PLAYERS_EACH * 2 then
             add(savePlayers(kind, PLAYERS_EACH), values, 0)
             waiting[kind] = {}
+        end
+    end
+    -- Then the players whose money moved together with somebody else's.
+    for row in Store.first do
+        local record = Store.players[row]
+        if not record then
+            Store.first[row] = nil
+        elseif size < BATCH_BYTES then
+            batch.first[row] = true
+            take(row, record)
+        end
+    end
+    for row, record in Store.players do
+        if size >= BATCH_BYTES then
+            break
+        end
+        if not batch.players[row] then
+            take(row, record)
         end
     end
     for kind, values in waiting do
@@ -299,7 +347,11 @@ end
 local function send(batch, done)
     for row, record in batch.players do
         Store.players[row] = nil
+        Store.first[row] = nil
         Store.writing[row] = record
+    end
+    for _, name in batch.companies do
+        Store.companies[name] = nil
     end
     for key in batch.globals do
         Store.globals[key] = nil
@@ -315,6 +367,12 @@ local function send(batch, done)
             end
         end
         if not ok then
+            for row in batch.first do
+                Store.first[row] = true
+            end
+            for _, name in batch.companies do
+                Store.companies[name] = true
+            end
             for key in batch.globals do
                 Store.globals[key] = true
             end
@@ -326,7 +384,7 @@ local function send(batch, done)
 end
 
 function Store.waiting()
-    return next(Store.players) ~= nil or next(Store.globals) ~= nil or #Store.logs > 0
+    return next(Store.players) ~= nil or next(Store.companies) ~= nil or next(Store.globals) ~= nil or #Store.logs > 0
 end
 
 -- Saves once, a little later, however many changes ask for it.
@@ -383,6 +441,19 @@ function Store.playerChanged(record)
     end
 end
 
+-- A record whose money moved together with another's, or with a company's: it is
+-- written before the others, in the same transaction as its other side.
+function Store.together(record)
+    if record.row then
+        Store.first[record.row] = true
+    end
+end
+
+function Store.companyChanged(name)
+    Store.companies[name] = true
+    Store.soon()
+end
+
 function Store.globalChanged(key)
     Store.globals[key] = true
     Store.soon()
@@ -391,6 +462,42 @@ end
 -- A record that isn't on the disk yet is newer than what the disk says.
 function Store.unwritten(row)
     return Store.players[row] or Store.writing[row]
+end
+
+-- ---------------------------------------------------------------- the job of somebody away
+-- Only for rows that no record in memory stands for: jobs.luau sees to that. A job
+-- belongs to a character ("c"), or to the player ("p") on a server without characters.
+local AWAY = {
+    c = { table = "characters", name = "first_name || ' ' || last_name", alive = "deleted IS NULL AND " },
+    p = { table = "players", name = "name", alive = "" },
+}
+local SAVED_JOB = [[CASE WHEN json_valid(data) THEN json_extract(data, '$."job.saved".v.name') END AS job,
+    CASE WHEN json_valid(data) THEN json_extract(data, '$."job.saved".v.grade') END AS grade]]
+
+-- Who has this job on the disk, the highest grades first: rows of { id, name, grade }.
+function Store.readMembers(kind, job, count, done)
+    local a = AWAY[kind]
+    db.all(`SELECT * FROM (SELECT id, {a.name} AS name, {SAVED_JOB} FROM {a.table} WHERE {a.alive}1) `
+        .. "WHERE job = ? ORDER BY grade DESC, id LIMIT ?", { job, count }, done)
+end
+
+-- One row of { id, name, job, grade }, false when there is none, nil and why when the
+-- database refused. job and grade are db.NULL for somebody who never had one.
+function Store.readJob(kind, id, done)
+    local a = AWAY[kind]
+    db.all(`SELECT id, {a.name} AS name, {SAVED_JOB} FROM {a.table} WHERE {a.alive}id = ?`, { id }, function(rows, err)
+        done(rows and (rows[1] or false), err)
+    end)
+end
+
+-- Changes the job in what is saved and leaves everything else of it alone, in one
+-- statement, so nothing can come between reading and writing. The same job keeps its
+-- duty. `done` gets how many rows it changed: 0 when there is nobody with this id.
+function Store.patchJob(kind, id, job, grade, done)
+    local a = AWAY[kind]
+    db.run(`UPDATE {a.table} SET data = ` .. [[json_set(data, '$."job.saved".v', json_object('name', ?, 'grade', ?, 'duty',
+        json(CASE WHEN json_extract(data, '$."job.saved".v.name') = ? AND json_extract(data, '$."job.saved".v.duty') THEN 'true' ELSE 'false' END)))]]
+        .. ` WHERE {a.alive}id = ? AND json_valid(data)`, { job, grade, job, id }, done)
 end
 
 function Store.trimLogs()

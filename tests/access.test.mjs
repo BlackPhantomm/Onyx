@@ -38,6 +38,13 @@ test('a script can change nothing until it is allowed, and is asked about once',
   await s.run('onyx allow onyx_evil gangs', /onyx_evil may now change gangs/);
   assert.equal(await does(s, 'gang'), 'true nil');
   await s.run('onyx deny onyx_test money', /set in config\/access.luau/);
+  // Several at once, as the console line for a new script says it.
+  const two = s.lines.length;
+  await s.run('onyx allow onyx_evil money items', /onyx_evil may now change items/);
+  await s.line(/onyx_evil may now change money/, two);
+  await s.run('onyx scripts', /onyx_evil: money yes, jobs no, gangs yes, items yes,/);
+  await s.run('onyx allow onyx_evil jobs flying cars', /It is money, jobs, gangs, items, characters, cars or doors\./);
+  await s.run('onyx scripts', /onyx_evil: money yes, jobs yes, gangs yes, items yes, characters no, cars no,/);
   await s.run('onyx allow onyx_evil boats', /money, jobs, gangs, items, characters, cars or doors/);
 }));
 

@@ -18,6 +18,14 @@ function Access.check()
         or (access.new_scripts ~= "ask" and access.new_scripts ~= "allow") then
         error(`config/access.luau: new_scripts must be "ask" or "allow", and scripts a list`)
     end
+    if type(access.go_betweens) ~= "table" then
+        error("config/access.luau: go_betweens must be a list of names")
+    end
+    for i, script in access.go_betweens do
+        if type(i) ~= "number" or type(script) ~= "string" then
+            error('config/access.luau: go_betweens must be a list of names, like { "xel_core" }')
+        end
+    end
     for script, rights in access.scripts do
         if type(rights) ~= "table" then
             error(`config/access.luau: {script} must look like \{ money = true, jobs = false }`)

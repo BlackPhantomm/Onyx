@@ -1,0 +1,4 @@
+description = "A second script that wants a kind of place another one may have. For the tests."
+version = "0.1.0"
+dependencies = ["onyx", "onyx_ui"]
+server_scripts = ["server.luau"]

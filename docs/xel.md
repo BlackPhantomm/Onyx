@@ -1,6 +1,7 @@
 # With XEL: scripts written once
 
-The design of chunk 7. **Not built yet.** The pictures are mockups.
+For servers that run Onyx next to the real XEL. A later chunk (after Qbox). **Not built yet.** The
+pictures are mockups. XEL scripts without XEL: docs/xel-scripts.md.
 
 ![The admin menu with XEL](xel-admin.jpg)
 ![One script on two servers](xel-script.jpg)

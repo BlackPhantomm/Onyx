@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Onyx UI</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Onyx shared screens. Created by BlckPhantom -->
+<main id="stage">
+  <section id="wheel" hidden>
+    <div id="w-shade"></div>
+    <svg id="w-ring" viewBox="0 0 1600 900"></svg>
+    <div id="w-hub"></div>
+    <header id="w-head" class="pan"></header>
+    <div id="w-every"></div>
+    <div id="w-rows"></div>
+    <div id="w-detail"></div>
+    <footer id="w-foot"></footer>
+  </section>
+  <section id="task" class="pan" hidden></section>
+  <section id="menu" class="pan" hidden></section>
+  <div id="prompt" class="pan low" hidden></div>
+  <section id="progress" class="pan low" hidden></section>
+  <div id="toasts" aria-live="polite"></div>
+  <section id="form" class="pan" role="dialog" hidden></section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

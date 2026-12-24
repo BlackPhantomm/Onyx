@@ -1,7 +1,9 @@
 -- The characters of a player: making one, picking one, putting one away.
 -- An `account` is a player who is here (players.luau). `account.list` holds their
 -- characters. It is nil when they have none to pick: a guest, or characters are off.
-Characters = {}
+Characters = {
+    opening = {},   -- [character id] = how many are being read from the disk right now
+}
 
 local MOST_A_DAY = 10       -- new ones for one player, or they could fill the database
 local NOBODY_SHOWS = 10000  -- ms until we say that no script shows the choice
@@ -185,7 +187,10 @@ function Characters.play(account, id, isJoin, done)
     local source = account.source
     Players.choosing[source] = nil
     Players.loading[source] = account
+    -- Until they play, what is saved of this one must stay as it is being read.
+    Characters.opening[id] = (Characters.opening[id] or 0) + 1
     Store.openCharacter(account.id, id, function(saved, err)
+        Characters.opening[id] = Characters.opening[id] > 1 and Characters.opening[id] - 1 or nil
         if Players.loading[source] ~= account or Core.stopping then
             return   -- they left meanwhile
         end

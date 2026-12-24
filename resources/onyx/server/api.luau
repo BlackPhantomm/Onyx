@@ -28,11 +28,20 @@ local function withAccount(fn)
     end
 end
 
+-- Who is asking? A go-between (config/access.luau) asks for another script, whose name
+-- counts then. Only for its own call: a script that hears of the change meanwhile and
+-- calls Onyx too is still itself.
+local acting = nil
+local function caller()
+    local script = invoking()
+    return acting and acting.by == script and acting.script or script
+end
+
 -- For a script that was allowed to. `args` is how many values the function takes:
 -- anything after them is dropped, and the name of the calling script comes next.
 local function guarded(right, args, fn, with)
     return (with or withPlayer)(function(record, ...)
-        local script = invoking()
+        local script = caller()
         if not Access.allows(script, right) then
             return nil, "not_allowed"
         end
@@ -40,6 +49,16 @@ local function guarded(right, args, fn, with)
         values[args + 1] = script
         return fn(record, table.unpack(values, 1, args + 1))
     end)
+end
+
+-- For what takes no player: nothing is known before Onyx has read what it saved.
+local function ready(fn)
+    return function(...)
+        if not Core.ready then
+            return nil, "loading"
+        end
+        return fn(...)
+    end
 end
 
 local Api = {}
@@ -56,7 +75,7 @@ function Api.IsAllowed(right, script)
     if not table.find(Access.rights, right) then
         return nil, "no_such_right"
     end
-    local asking = invoking()
+    local asking = caller()
     if script ~= nil and script ~= asking then
         if type(script) ~= "string" or script == "" or #script > 64 then
             return nil, "bad_script"
@@ -153,6 +172,15 @@ Api.TransferMoney = guarded("money", 4, function(record, to, ...)
     return Money.transfer(record, other, ...)
 end)
 
+-- Company accounts: the shared money of a job that has `account = true` in its file.
+Api.GetCompanyMoney = ready(function(name)
+    return Companies.get(name, caller())
+end)
+Api.AddCompanyMoney = guarded("money", 2, Companies.add, ready)
+Api.RemoveCompanyMoney = guarded("money", 2, Companies.remove, ready)
+Api.PayCompany = guarded("money", 4, Companies.pay)
+Api.PayFromCompany = guarded("money", 4, Companies.payOut)
+
 -- Does Onyx keep the money here? With XEL on the server it doesn't.
 function Api.KeepsMoney()
     return Core.ready and not Xel.check()
@@ -163,7 +191,16 @@ Api.HasJob = withPlayer(Jobs.has)
 Api.SetJob = guarded("jobs", 2, Jobs.set)
 Api.SetDuty = guarded("jobs", 1, Jobs.setDuty)
 Api.GetJobs = Jobs.list
+-- What players type for money, job, duty and gang (config/settings.luau). "" is one that is off.
+Api.GetCommands = function()
+    return table.clone(Config.commands or {})
+end
 Api.GetPlayersByJob = Jobs.players
+-- Those who are away too, by the id of the character (of the player on a server without
+-- characters). `fn` hears the answer a moment later.
+Api.GetJobMembers = ready(Jobs.members)
+Api.GetCharacter = ready(Jobs.character)
+Api.SetCharacterJob = guarded("jobs", 3, Jobs.setFor, ready)
 
 Api.GetGang = withPlayer(Gangs.get)
 Api.HasGang = withPlayer(Gangs.has)
@@ -181,6 +218,11 @@ Api.AddItem = guarded("items", 4, Items.add)
 Api.RemoveItem = guarded("items", 4, Items.remove)
 Api.BuyItem = guarded("items", 6, Items.buy)
 Api.SellItem = guarded("items", 6, Items.sell)
+-- Several items and money at once: { take = { { name, count, metadata } }, give = {...},
+-- money = -20, account = "cash" }. All of it, or nothing.
+Api.Exchange = withPlayer(function(record, deal, reason)
+    return Items.exchange(record, deal, reason, caller())
+end)
 Api.GetItem = Items.get
 Api.GetItemList = Items.all
 
@@ -238,9 +280,39 @@ end
 
 function Api.Log(category, text, info)
     info = type(info) == "table" and info or {}
-    return Log.add(category, text, { source = info.source, data = info.data, script = invoking() })
+    return Log.add(category, text, { source = info.source, data = info.data, script = caller() })
+end
+
+-- A script from another framework calls a stand-in for that framework, and the stand-in
+-- calls Onyx. With this it says who it is for: that script needs the permission, and its
+-- name is in the log. call("onyx", "As", "xel_shops", "AddMoney", source, "cash", 5)
+local function as(script, name, ...)
+    local by = invoking()
+    if not table.find(Config.access.go_betweens, by) then
+        return nil, "not_allowed"
+    elseif type(script) ~= "string" or script == "" or #script > 64 then
+        return nil, "bad_script"
+    end
+    local fn = type(name) == "string" and Api[name]
+    if not fn then
+        return nil, "no_such_function"
+    end
+    local before = acting
+    acting = { by = by, script = script }
+    local result = table.pack(pcall(fn, ...))
+    acting = before
+    if not result[1] then
+        error(result[2], 0)
+    end
+    return table.unpack(result, 2, result.n)
 end
 
 for name, fn in Api do
     provide(name, fn)
 end
+provide("As", as)
+
+-- Whether a script may do that: the one asking, or the one named.
+provide("IsGoBetween", function(script)
+    return table.find(Config.access.go_betweens, script or invoking()) ~= nil
+end)

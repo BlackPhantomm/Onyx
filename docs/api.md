@@ -164,6 +164,30 @@ This is a guard against mistakes and sloppy scripts. A script made to do harm ca
 still type in the server console, as every FasterMP server script can, so only
 install scripts you trust.
 
+### A script that asks for others
+
+Some resources only pass on what other scripts ask: `extras/xel_core` answers the scripts
+written for XEL. Onyx would see its name on every call. A resource the owner lists under
+`go_betweens` in `config/access.luau` can say who it asks for. There is no SDK form:
+
+```lua
+local now, why = call("onyx", "As", "xel_shops", "AddMoney", source, "cash", 5, "A tip")
+```
+
+| Call | Gives |
+|---|---|
+| `As, script, name, ...` | What the function `name` gives with the rest, as if `script` had called it |
+| `IsGoBetween, script?` | true or false: is the calling script on the list, or the one named? |
+
+The script it names needs the right, not the go-between, and the log has that script's name.
+The owner allows it like any other script, and can give several rights in one go:
+`onyx allow xel_shops money items`. Each right gets its own answer, and the first one that
+can't be set stops the rest. `onyx deny` takes the same.
+
+`As` gives `nil, "not_allowed"` to a script that isn't on the list, `"bad_script"` for a name
+that is empty or over 64 letters, and `"no_such_function"` for a function Onyx doesn't have.
+`As` can't be called through `As`. A go-between can give any name, so only list what you trust.
+
 ## Money
 
 Accounts are in `config/money.luau`: `cash` and `bank` to begin with. Amounts are
@@ -193,6 +217,25 @@ end
 
 `Onyx.KeepsMoney()` (`KeepsMoney`) is false while XEL keeps the money, and until Onyx is ready.
 
+### Company accounts
+
+A job has shared money when its file says `account = true` (police and ambulance do). The
+name of the account is the name of the job. Whole dollars, never below 0, at most
+$1,000,000,000,000. Changing one needs the right `money`, reading doesn't.
+
+| SDK | Direct | Gives |
+|---|---|---|
+| `Onyx.GetCompanyMoney(company)` | `GetCompanyMoney, company` | What is in it |
+| `Onyx.AddCompanyMoney(company, amount, reason?)` | `AddCompanyMoney, ...` | What is in it now |
+| `Onyx.RemoveCompanyMoney(company, amount, reason?)` | `RemoveCompanyMoney, ...` | What is in it now |
+| `player:PayCompany(company, account, amount, reason?)` | `PayCompany, source, ...` | What the player has left, what the company has now |
+| `player:PayFromCompany(company, account, amount, reason?)` | `PayFromCompany, source, ...` | What the player has now, what the company has left |
+
+`PayCompany` and `PayFromCompany` take from one side and give to the other, or do nothing.
+Refusals: `no_such_company`, `not_enough`, `too_much`, `bad_amount`, `no_such_account`,
+`loading`, and `xel_keeps_it` with XEL on the server. `Onyx.GetJobs()` says which jobs
+have one (`account`).
+
 ## Jobs
 
 Jobs are in `jobs/`, one file for each section. Grades count from 0.
@@ -204,7 +247,11 @@ Jobs are in `jobs/`, one file for each section. Grades count from 0.
 | `player:SetJob(name, grade?)` | `SetJob, source, ...` | true |
 | `player:SetDuty(onDuty)` | `SetDuty, source, onDuty` | true |
 | `Onyx.GetJobs()` | `GetJobs` | Every job and its grades |
+| `Onyx.GetCommands()` | `GetCommands` | What players type: `{ money, job, duty, gang }`. `""` is one that is off |
 | `Onyx.GetPlayersByJob(name, onDuty?)` | `GetPlayersByJob` | A list of players |
+| `Onyx.GetJobMembers(name, fn)` | `GetJobMembers, name, fn` | true, then `fn(list)` |
+| `Onyx.GetCharacter(id, fn)` | `GetCharacter, id, fn` | true, then `fn(character)` |
+| `Onyx.SetCharacterJob(id, job, grade?, fn?)` | `SetCharacterJob, ...` | true, then `fn(true)` |
 
 ```lua
 { name = "police", label = "Police", section = "police", hasDuty = true, onDuty = false,
@@ -213,6 +260,24 @@ Jobs are in `jobs/`, one file for each section. Grades count from 0.
 
 In the player's game, `Onyx.Get("money")` and `Onyx.Get("job")` have the same, and
 `Onyx.OnChange` says when they change.
+
+**Staff who are away.** The last three work on somebody who isn't on the server too. The
+id is the character's (`player.character.id`), or the player's (`player.id`) on a server
+without characters. They ask the database, so they give true at once and `fn` hears the
+answer a moment later: the value, or `nil` and why (`no_such_character`, `not_loaded`,
+`not_saved`). `SetCharacterJob` needs the right `jobs`. It gives `nil, "busy"` in the
+moment that character is being opened: ask again.
+
+```lua
+Onyx.GetJobMembers("police", function(list)
+    -- The highest grades first, 500 at most. Not for the job of the jobless.
+    -- { { character = 12, name = "Marcus Vale", grade = 2, gradeLabel = "Sergeant", here = false }, ... }
+end)
+Onyx.GetCharacter(12, function(c)
+    -- { character = 12, name = "Marcus Vale", here = true, source = 3, job = { ... } }
+end)
+Onyx.SetCharacterJob(12, "unemployed", 0)   -- fired, also while away
+```
 
 **With XEL on the server**, these read XEL's money and jobs. Changing them gives
 `nil, "xel_keeps_it"`: use XEL's own SDK for that. XEL needs a character to be
@@ -260,6 +325,7 @@ the right `"items"`, and is logged, so give a reason.
 | `player:RemoveItem(name, count?, reason?, metadata?)` | `RemoveItem, source, ...` | true. All of it or nothing |
 | `player:BuyItem(name, count, account, price, reason?, metadata?)` | `BuyItem, source, ...` | What is left in the account |
 | `player:SellItem(name, count, account, price, reason?, metadata?)` | `SellItem, source, ...` | What is in the account now |
+| `Onyx.Exchange(source, deal, reason?)` | `Exchange, source, deal, reason?` | true. Several items and money in one step |
 | `Onyx.GetItem(name)` | `GetItem, name` | `{ name, label, weight, stack, rarity, ... }` |
 | `Onyx.GetItemList()` | `GetItemList` | Every item: `{ [name] = label }` |
 | `Onyx.OnItemsChanged(fn)` | event `phantominventory:changed` | `fn(source)` |
@@ -274,13 +340,28 @@ if not left then
 end
 ```
 
+`Exchange` takes items, gives items and moves money in one step. All of it happens, or nothing:
+
+```lua
+local ok, why = Onyx.Exchange(source, {
+    take = { { name = "fish", count = 3 } },
+    give = { { name = "bait", count = 1 } },
+    money = 60, account = "bank",
+}, "Fish stand")
+```
+
+`take` and `give` are lists of `{ name, count, metadata? }`, 50 at most in each. `money` is what
+they get, or with a minus what they pay. `account` is `"cash"` if you leave it out. Leave out the
+parts you don't need: a deal with nothing in it gives `nil, "bad_value"`. Items need the right
+`"items"`, and money the right `"money"`.
+
 Cash is money and no item: `AddItem("cash", 5)` gives `nil, "use_money"`.
 
 Items, bags, stashes and uses of your own, and opening a stash, are Phantom
 Inventory's own functions: its README has them.
 
-With XEL on the server these work on XEL's items. Buying and selling give
-`nil, "xel_keeps_it"`, as other money does. If the server crashes, one half of a
+With XEL on the server these work on XEL's items. Buying, selling and an `Exchange` with
+money give `nil, "xel_keeps_it"`, as other money does. If the server crashes, one half of a
 trade from the last seconds can be missing. A normal stop saves both.
 
 ## Staff
@@ -319,6 +400,7 @@ because of it.
 | `Onyx.OnDataChanged` | `onyx:dataChanged` | `source, key, value, before` |
 | `Onyx.OnGlobalChanged` | `onyx:globalChanged` | `key, value, before` |
 | `Onyx.OnMoneyChanged` | `onyx:moneyChanged` | `source, account, now, change, reason` |
+| `Onyx.OnCompanyMoneyChanged` | `onyx:companyMoneyChanged` | `company, now, change, reason, source?` |
 | `Onyx.OnJobChanged` | `onyx:jobChanged` | `source, job, before`, also for duty |
 | `Onyx.OnGangChanged` | `onyx:gangChanged` | `source, gang, before` |
 | `Onyx.OnChoosing` | `onyx:choosing` | `source`. It can come more than once |
@@ -338,6 +420,31 @@ player events themselves have the player's `source` in front.
 | `Onyx.GetGlobal(key)` | |
 | `Onyx.OnChange(fn)` | `fn(key, value)`, for this player's values |
 | `Onyx.OnGlobalChange(fn)` | `fn(key, value)` |
+
+`onyx_ui` shows two things for a script in the game. There is no SDK form:
+
+| Call to `onyx_ui`, in client scripts | Gives |
+|---|---|
+| `Prompt, text, by?` | Shows `text` by the key E. true once when the key was pressed since you last asked, else false |
+| `Task, sheet, by?` | Shows a small sheet at the left of the screen. true when it shows |
+
+```lua
+on("tick", function()
+    if atTheDoor and call("onyx_ui", "Prompt", "Knock") then
+        net.emit("my_script:knock")
+    end
+end)
+```
+
+Both go away by themselves, so ask again for as long as it should stand: a prompt at least every
+second, a task every three seconds. `false` takes it away at once. One script has it at a time:
+while another script's prompt or task stands, yours gives false. `sheet` is `{ title, text?, done?,
+count? }`. With `count` it shows `done` of `count` and a bar. `text` of a prompt is cut at 200
+letters, a title at 80, a sheet's `text` at 300.
+
+A script's prompt comes before the prompt of a place. It doesn't show while a menu or a form is
+open, and the key isn't taken while a progress runs. `by` is for a resource that asks for other
+scripts: the name of the script it asks for.
 
 ## Cars
 
@@ -432,6 +539,219 @@ The last two need the right `doors`: `onyx allow my_shop doors`. `source` is who
 log. They don't check whether that player has access: ask `CanOpenDoor` first if it matters.
 `held` is `"open"` or `"unlocked"` while staff keep a door that way, and then it can't be locked.
 
+## The HUD
+
+`onyx_hud` shows what your script tells it, on the server or in the player's game. No right is needed.
+
+```lua
+call("onyx_hud", "Set", source, "food", 62)   -- on the server
+call("onyx_hud", "Set", "food", 62)           -- in the player's game
+```
+
+| The value | Shows as |
+|---|---|
+| A number from 0 to 100 | A bar next to health |
+| `true` or `false` | A light in the car's and the bike's gauge |
+| Words, 48 letters at most | A line under the money, after its label |
+| `nil` | It is gone |
+
+It knows `food`, `thirst`, `stress`, `seatbelt` and `credit`. `voice_range` is 1 to 3 marks under the voice. Give
+anything else a name of your own, and say how it looks:
+
+```lua
+call("onyx_hud", "Set", source, "oxygen", { value = 80, label = "Oxygen", icon = "lungs", color = "#88ccff" })
+```
+
+Icons: `heart`, `shield`, `food`, `cup`, `stress`, `bolt`, `drop`, `lungs`, `star`, `clock`, `flame`, `ghost`, `lock`,
+`engine`, `belt`, `key`, `fuel`, `car`.
+
+It gives true, or `nil` and why. Call it as often as you like: the same value again is not sent. Values go when the
+player leaves or picks another character, so set them again in `Onyx.OnPlayerLoaded`. A player has 24 at most, and up to
+8 bars, 4 lights and 4 lines show. A value from the player's game wins over one from the server.
+
+## Screens
+
+`onyx_ui` has the screens every script can use, so that they all look the same. No right is needed.
+
+| SDK, on the server | Call to `onyx_ui` | Your function gets |
+|---|---|---|
+| `player:Menu(def, fn)` | `Menu, source, def, fn` | `fn(row, value)`, `fn("back")`, or `fn(nil)` when they closed it |
+| `player:Form(def, fn)` | `Form, source, def, fn` | `fn(values)`, each under its field's name, or `fn(nil)` |
+| `player:Confirm(def, fn)` | `Confirm, source, def, fn` | `fn(true)` or `fn(false)` |
+| `player:Progress(def, fn)` | `Progress, source, def, fn` | `fn(true)` when the time is over, `fn(false)` when it was broken off |
+| `player:Notify(text, kind?, ms?)` | `Notify, source, text, kind?, ms?` | |
+| `player:Close(what?)` | `Close, source, what?` | |
+
+Each gives true at once, or `nil` and `"bad_value"` or `"no_such_player"`. Only `player:Notify`
+gives nothing back: when `onyx_ui` can't show the notice, for any reason, it shows FasterMP's plain
+one. The answer comes later, to `fn`, which can't wait.
+
+```lua
+player:Menu({ title = "Bakery", items = {
+    { label = "Bread", right = "$4", value = "bread" },
+    { label = "Cake", right = "$12", value = "cake", disabled = true },
+} }, function(row, value)
+    if row then print(value) end
+end)
+```
+
+| `def` of | Takes |
+|---|---|
+| A menu | `title`, `items`, and `subtitle`, `at`, `back`, `near`, `reach` |
+| An item | `label`, and `description`, `right`, `disabled`, `tone`, `value` |
+| A form | `title`, `fields`, and `text`, `yes`, `no` |
+| A field | `name`, and `label`, `type`, `required`, `default`, `placeholder`, `min`, `max`, `decimals`, `options` |
+| A confirm | `title` or `text` or both, and `yes`, `no` |
+| A progress | `label`, `ms`, and `stop` |
+
+**Menu.** 200 items at most. `row` is the number of the item they chose, `value` what you gave
+that item: it stays on the server. `right` is words at the right of the row, `tone` is `"amber"`
+or `"rose"`, `at` the row it opens on. A `disabled` row can't be chosen. With `back = true`
+Backspace answers `"back"`. With `near = { x, y, z }` the menu closes when they walk more than
+`reach` metres from there: 1 to 50, and 4 if you leave it out. `subtitle` stands under the title,
+200 letters at most.
+
+**Form.** 1 to 20 fields. A field's `name` is 1 to 48 letters, and no two fields have the same: if
+not, the whole form is `"bad_value"`. `type` is `"text"`, `"number"`, `"select"` or `"check"`, and text if you
+leave it out. A number has `min` and `max`, and is whole without `decimals = true`. Text has `max`
+letters: 200 if you leave it out, 500 at most. A select needs `options`, 200 at most, each words,
+a number or `{ value, label }`. `yes` and `no` are the words on the buttons, also of a confirm. Onyx checks
+every answer on the server: if one can't be right, it is `fn(nil)`. A field they left empty isn't
+in `values`. A check is always true or false.
+
+**Progress.** `ms` is 1 to 3,600,000. The server keeps the time. With `stop = true` the player can
+break it off with the key X.
+
+**Notify.** `text` has 300 letters at most. `kind` is `"info"`, `"success"`, `"warning"` or
+`"error"`. `ms` is how long it stays: 1000 to 15000, and 5000 if you leave it out.
+
+A player has one question (a menu, a form or a confirm) and one progress at a time. A newer one
+takes the place of the older one, also when another script asked that. The older `fn` then hears
+no: `nil` for a menu and a form, `false` for a confirm and a progress. It hears the same when the
+player leaves or picks another character.
+
+`Close` takes away what your own script has open with that player, and `fn` hears no. With
+`"question"` it closes only the menu, form or confirm, with `"progress"` only the progress, and
+with nothing both. It always gives true.
+
+When `onyx_ui` restarts, what was open closes and its `fn` is never called. Without `onyx_ui` the
+calls give `nil` and FasterMP's own words, and `player:Notify` shows FasterMP's plain notice.
+
+## Places
+
+A place is a spot where players do something: a counter, a desk, a stand. Your script says which
+kinds it has. An admin puts them down in the game with `/place`, and your script hears who uses
+one. `onyx_ui` saves them. No right is needed.
+
+| SDK, on the server | Call to `onyx_ui` | Gives |
+|---|---|---|
+| `Onyx.RegisterPlace(kind, def, fn?)` | `RegisterPlace, kind, def, fn?` | true |
+| `Onyx.AddPlace(def)` | `AddPlace, def` | The new place. It is saved |
+| `Onyx.GetPlaces(kind?)` | `GetPlaces, kind?` | Every place, or those of one kind, the oldest first |
+| `Onyx.RemovePlace(id)` | `RemovePlace, id` | true |
+| `Onyx.PosePlace(id, pose)` | `PosePlace, id, pose` | true. Its person does `"hands_up"`, `"cower"` or `"stand"` |
+
+```lua
+Onyx.RegisterPlace("bakery", { label = "Bakery", prompt = "Buy bread", ped = "random" },
+    function(source, place, how)
+        Onyx.GetPlayer(source):Notify("Welcome to " .. place.label)
+    end)
+```
+
+`kind` is 1 to 40 letters, digits, `_` or `-`. `def` needs `label`:
+
+| Option | |
+|---|---|
+| `label` | On the sign and the map, for a place without a sign of its own. 60 letters |
+| `prompt` | The line by the key E. The label if you leave it out |
+| `description` | What the admin reads in the form of `/place` |
+| `radius` | How close to stand: 0.5 to 50 metres, and 2 if you leave it out. The admin can change it for each place |
+| `ped` | Who stands there: a model's name such as `"s_m_x_aa_shopkeeperbodega_00"`, its number in hex, or `"random"` for somebody ordinary, the same in every game. `"none"` or nothing: nobody |
+| `blip = false` | No mark on the map |
+| `quiet = true` | No sign, no ring, no prompt, and the key does nothing. `aim` still works |
+| `hidden = true` | The games don't hear of it, and nobody can use it |
+| `jobs` | A list of job names: only they see and use it. `true`: the admin has to name one job for each place. `"optional"`: the admin can, and a place without one is for everybody |
+| `aim = true` | `fn` also hears when a gun is pointed at its person |
+| `need = true` | `/place` lists it first, as needed, while there is none |
+| `next` | The name of another kind. After putting one down, the admin is told to go on with `/place` and that name |
+| `fields` | What `/place` asks for each place, as the fields of a form. The answers are in the place's `data` |
+| `by` | Only from a go-between: the name of the script it registers for |
+
+A field's `name` is 1 to 40 letters, digits, `_` or `-`, there once, and not `name`, `sign` or
+`radius`: the form asks those itself, and the job. 17 fields of your own fit, 16 with a job. A field with `count = true` starts at the highest number so far plus 1. The job the
+admin names is `data.job`. A model the game doesn't have puts a line in the server window, and
+nobody stands there. A place with a person has no ring.
+
+`fn` gets `source, place, how`. `how` is `"use"` when they pressed E there, or `"aim"`. A place is
+`{ id, type, name, sign, label, x, y, z, heading, radius, data }`. The server checks first that
+the player is loaded, has the job, and stands within the radius and 3 m more, or 15 m for a gun.
+A use is taken from a player at most every 0.7 seconds, an aim every 0.5. A kind without `fn` is
+quiet. `fn` can't wait: a `Wait` in it puts an error in the server window and the use is lost.
+
+`jobs` is a list, `true` or `"optional"`. Anything else, such as one job's name, is left out
+without a word, and the place is for everybody. With `jobs = true`, a place without `data.job`
+is for nobody: give it one when you add the place yourself.
+
+A kind belongs to the script that registered it: another running script gets `nil, "taken"`.
+When your script stops, its places go from the map and come back with it. When `onyx_ui`
+restarts or starts after your script, the SDK registers your kinds again. Without the SDK, do
+that on the event `onyx_ui:ready`.
+
+`AddPlace` takes `{ type, name, x, y, z, heading?, sign?, data? }`. `type` is the kind, and it
+isn't checked: a place of a kind nobody registered is saved, and no game shows it. `name` has
+40 letters at most and is there once in a kind. `sign` is what its own sign says. `data` is a
+table of up to 8 KiB. `data.radius`, 0.5 to 50, is how close to stand at this one place. It gives `nil, "loading"` until the saved places are read. `RemovePlace` and
+`PosePlace` take a place of any script, and give `nil, "not_found"` for an id that isn't there. A pose isn't saved: after a
+restart everybody stands.
+
+## The job menu
+
+One key, F5, opens a wheel with what a player can do now: the lines of their job at the top,
+the lines for everyone at the bottom. Your script adds lines and hears who picks one. `onyx_ui`
+shows it and looks at everything again on the server when a line is picked. No right is needed.
+
+| SDK, on the server | Call to `onyx_ui` | Gives |
+|---|---|---|
+| `Onyx.RegisterAction(name, def, fn)` | `RegisterAction, name, def, fn` | true |
+| `Onyx.RemoveAction(name)` | `RemoveAction, name` | true, or false when there was none |
+
+```lua
+Onyx.RegisterAction("cuff", {
+    label = "Cuff", description = "Put them in handcuffs.", icon = "cuffs",
+    jobs = { "police" }, grade = 1, target = "player", reach = 3, order = 10,
+}, function(source, target)
+    -- source picked it for target, who stood within reach a moment ago
+end)
+```
+
+| In `def` | |
+|---|---|
+| `label` | What the line says, 60 letters at most |
+| `description` | A sentence under the wheel, 120 letters at most |
+| `icon` | One of the page's drawings (`ICONS` in `onyx_ui/ui/app.js`). Another name is a dot |
+| `jobs`, `sections` | Who sees it: lists of job names, of section names, or both. Up to 20 each |
+| `everyone = true` | Everybody sees it. Not together with `jobs` or `sections`: a line is one or the other |
+| `grade` | The lowest grade that sees it. 0 when left out |
+| `target = "player"` | It is done to somebody. Without it, `fn` gets no target |
+| `reach` | How close that somebody stands: 1 to 15 m, 3 when left out |
+| `order` | Lower comes first. Lines of the same order stay as they were added |
+
+A line of a job waits for duty: off duty it is grey and says how to go on. A line with a target is
+grey while nobody stands within its reach. When one is picked, the server checks the line, the
+character, the job, the grade, the duty and that the chosen player is still within reach (a step and
+a half more is let through, as people move), and only then calls `fn(source, target, name)`. What
+no longer holds is said to the player and `fn` isn't called. Check in `fn` what only your script knows.
+
+A name is 1 to 40 letters, digits, `_`, `.`, `:` or `-`, and it is yours: two scripts with the same
+name are two lines. A script has 40 lines at most, and a name given again replaces the line. A line
+is gone when its script stops. If `onyx_ui` restarts or starts after your script, the SDK adds your
+lines again. Without the SDK, do that on the event `onyx_ui:ready`. It gives `nil, "bad_value"` for a
+`def` that isn't right, and `nil, "too_many"`.
+
+The key is `actions_key` in `onyx_ui/config.luau`. `""` is no key and no menu. Keys in it: 1 to 0,
+Q and W pick a line of the job, Z X C V one for everyone, Tab the next person, Enter does it, Esc
+closes. With more lines than keys, the last key of an arc is More.
+
 ## Reasons
 
 | Reason | |
@@ -442,7 +762,7 @@ log. They don't check whether that player has access: ask `CanOpenDoor` first if
 | `bad_value` | JSON can't hold it |
 | `bad_options` | An option that doesn't exist |
 | `too_big` | Over 8 KiB, or 2 KiB of `data` in the log |
-| `too_many` | Over 64 values for a player, or 256 global ones |
+| `too_many` | Over 64 values for a player, 256 global ones, or 40 lines of one script on the job menu |
 | `not_a_number` | `Add` on something else, or with something else |
 | `out_of_range` | `Add` would go past `min` or `max` |
 | `not_allowed` | The owner hasn't allowed your script to change this |
@@ -463,7 +783,7 @@ log. They don't check whether that player has access: ask `CanOpenDoor` first if
 | `bad_name` | A name is 2 to 20 letters, with a space, `'` or `-` between them |
 | `bad_birth`, `bad_age` | Not a day such as `"1990-01-31"`, or too young or too old |
 | `no_free_slot`, `no_such_character` | |
-| `busy` | The last one isn't done yet |
+| `busy` | The last one isn't done yet, or that character is being opened right now |
 | `too_many_today` | A player can make 10 a day |
 | `cant_delete` | The owner turned that off |
 | `not_loaded`, `not_saved` | The database couldn't. The console says why |
@@ -483,6 +803,11 @@ log. They don't check whether that player has access: ask `CanOpenDoor` first if
 | `no_garage`, `no_such_garage`, `last_garage` | The last one stays while cars are in it |
 | `name_taken`, `too_near`, `too_far`, `spot_there` | For a garage: names are 1 to 32 letters. Garages are 30 m apart, spots 3 m, and a spot is at most 100 m from its garage |
 | `has_key`, `is_owner`, `no_key`, `too_many_keys` | At most 20 keys for a car |
+| `bad_value`, `bad_label`, `bad_icon`, `bad_color`, `too_many` | From the HUD: a label is 1 to 24 letters, a color is like `"#88ccff"` |
+| `bad_script`, `no_such_function` | From `As`: a script's name is 1 to 64 letters, and the function has to be one of Onyx |
+| `bad_value` | From `Exchange`: no deal, nothing in it, or over 50 lines in a list |
+| `bad_value` | From the screens and places: something needed is missing or can't be that, or `fn` is no function |
+| `taken`, `name_taken`, `not_found` | From the places: another script has that kind, the kind has a place of that name, no place has that id |
 
 If Onyx isn't running, `call` gives `nil` and FasterMP's own words.
 FasterMP keeps at most 64 values on a player for all scripts together, synced
