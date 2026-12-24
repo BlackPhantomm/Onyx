@@ -31,6 +31,12 @@ function tries.company()
     return table.concat(why, " ")
 end
 
+-- The job of somebody away, without the right to change jobs. Reading is fine.
+function tries.away()
+    local ok, why = Onyx.SetCharacterJob(1, "police", 4)
+    return `{ok}:{why} {Onyx.GetJobMembers("police", function() end)}`
+end
+
 function tries.reads()
     local p = Onyx.GetPlayers()[1]
     return `{p:GetMoney("cash")} {p:GetJob().name} {Onyx.IsAllowed("jobs")}`

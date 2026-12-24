@@ -21,10 +21,13 @@ server_scripts = [
     "server/gangs.luau",
     "server/items.luau",
     # One file for each section of jobs. A new one is a new file and a line here.
+    # Your own go above services and mechanic, so a job of yours with the same name wins.
     "jobs/civilian.luau",
     "jobs/police.luau",
     "jobs/ems.luau",
     "jobs/trucking.luau",
+    "jobs/services.luau",
+    "jobs/mechanic.luau",
     # And one for each section of gangs.
     "gangs/street.luau",
     "server/players.luau",

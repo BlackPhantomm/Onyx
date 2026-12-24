@@ -281,6 +281,25 @@ if SERVER then
         return list
     end
 
+    -- Those who are away too. An id is the character's (`player.character.id`), or the
+    -- player's (`player.id`) on a server without characters. These give true when it is
+    -- under way, or nil and why. fn hears the end of it a moment later.
+    -- fn(list) or fn(nil, why): { { character, name, grade, gradeLabel, here }, ... },
+    -- the highest grades first, 500 at most.
+    function Onyx.GetJobMembers(name, fn)
+        return ask("GetJobMembers", name, fn)
+    end
+
+    -- fn({ character, name, here, source, job }) or fn(nil, why).
+    function Onyx.GetCharacter(id, fn)
+        return ask("GetCharacter", id, fn)
+    end
+
+    -- fn(true) or fn(nil, why). fn can be left out.
+    function Onyx.SetCharacterJob(id, job, grade, fn)
+        return ask("SetCharacterJob", id, job, grade, fn)
+    end
+
     -- Every gang there is, from Onyx's gangs/ folder. The first is "none".
     function Onyx.GetGangs()
         return ask("GetGangs") or {}

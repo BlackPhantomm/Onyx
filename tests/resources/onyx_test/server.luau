@@ -59,6 +59,37 @@ end
 
 local steps = {}
 
+-- The shipped job files (tests/jobfiles.test.mjs).
+local function jobsByName()
+    local jobs = {}
+    for _, job in Onyx.GetJobs() do
+        jobs[job.name] = job
+    end
+    return jobs
+end
+function steps.shippedJobs()
+    local jobs = jobsByName()
+    local sections = { taxi = "services", fisher = "services", courier = "services", cardealer = "services", mechanic = "mechanic" }
+    for name, section in sections do
+        local job = jobs[name]
+        same(job ~= nil, true, `{name} is listed`)
+        same(job.section, section, `section of {name}`)
+        same(job.account, true, `account of {name}`)
+        same(job.grades[#job.grades].boss, true, `boss of {name}`)
+    end
+    same(Onyx.GetCompanyMoney("taxi"), 0)
+end
+function steps.ownJob()
+    local jobs = jobsByName()
+    same({ jobs.taxi.label, jobs.taxi.section, jobs.taxi.account }, { "My cabs", "mine", false })
+    same(jobs.fisher.section, "services")
+end
+function steps.mechanicOff()
+    local jobs = jobsByName()
+    same(jobs.mechanic, nil, "mechanic")
+    same(jobs.taxi ~= nil, true, "taxi is listed")
+end
+
 -- The police have a company account, the truckers have none.
 local companySeen = {}
 Onyx.OnCompanyMoneyChanged(function(...)
@@ -67,8 +98,14 @@ end)
 function steps.company(name)
     local p = byName(name)
     same(Onyx.GetCompanyMoney("police"), 0, "start")
+    local companies = { "police", "ambulance", "taxi", "fisher", "courier", "cardealer", "mechanic" }
+    local listed = {}
     for _, job in Onyx.GetJobs() do
-        same(job.account, job.name == "police" or job.name == "ambulance", `account of {job.name}`)
+        listed[job.name] = true
+        same(job.account, table.find(companies, job.name) ~= nil, `account of {job.name}`)
+    end
+    for _, wanted in companies do
+        same(listed[wanted], true, `{wanted} is listed`)
     end
     same(Onyx.AddCompanyMoney("police", 1000, "Grant"), 1000)
     same(Onyx.RemoveCompanyMoney("police", 400), 600)
@@ -458,7 +495,7 @@ function steps.jobs(a)
     same(p:GetJob().grade.boss, true)
     same(player_data.get(p.source, "onyx:job").grade.label, "Chief")
     same(player_data.is_private(p.source, "onyx:job"), true)
-    same(#Onyx.GetJobs(), 4)
+    same(#Onyx.GetJobs(), 9)
 end
 
 function steps.jobevents(a)
@@ -664,6 +701,64 @@ end
 function ops.leave(source)
     local ok, why = Onyx.LeaveCharacter(source)
     return tostring(ok or why)
+end
+-- Those who are away too (tests/members.test.mjs). `c members x police`.
+function ops.members(_, job, _, _, _, done)
+    return Onyx.GetJobMembers(job, function(list, why)
+        local out = {}
+        for _, m in list or {} do
+            table.insert(out, `{m.character} {m.name} {m.grade} {m.gradeLabel} {m.here}`)
+        end
+        done(list and table.concat(out, "; ") or why)
+    end)
+end
+-- Two who ask at once both hear it.
+function ops.members2(_, job, _, _, _, done)
+    local first
+    Onyx.GetJobMembers(job, function(list) first = #list end)
+    return Onyx.GetJobMembers(job, function(list) done(`{first} {#list}`) end)
+end
+function ops.char(_, id, _, _, _, done)
+    return Onyx.GetCharacter(tonumber(id) or id, function(c, why)
+        done(c and `{c.name} {c.job.name} {c.job.grade.level} {c.job.grade.label} {c.here} {c.source}` or why)
+    end)
+end
+function ops.setjob(_, id, job, grade, _, done)
+    return Onyx.SetCharacterJob(tonumber(id) or id, job, tonumber(grade), function(ok, why)
+        done(tostring(ok or why))
+    end)
+end
+-- While a character is being opened, what is saved of it stays as it is.
+function ops.busy(source, first)
+    local id = byFirst(source, first)
+    same(Onyx.PickCharacter(source, id), true)
+    return (select(2, Onyx.SetCharacterJob(id, "police", 0)))
+end
+function ops.badaway()
+    local function fn() end
+    for _, id in { 0, -1, 1.5, "1", {}, 2 ^ 60 } do
+        refuses("bad_value", Onyx.GetCharacter(id, fn))
+        refuses("bad_value", Onyx.SetCharacterJob(id, "police", 0, fn))
+    end
+    refuses("bad_value", Onyx.GetCharacter(1))
+    refuses("bad_value", Onyx.GetJobMembers("police"))
+    refuses("bad_value", Onyx.SetCharacterJob(1, "police", 0, "x"))
+    for _, name in { "unemployed", "nope", 5 } do
+        refuses("no_such_job", Onyx.GetJobMembers(name, fn))
+    end
+    refuses("no_such_job", Onyx.SetCharacterJob(1, "nope", 0, fn))
+    refuses("no_such_job", Onyx.SetCharacterJob(1, nil, 0, fn))
+    for _, grade in { 5, -1, 1.5, "1" } do
+        refuses("no_such_grade", Onyx.SetCharacterJob(1, "police", grade, fn))
+    end
+    return "ok"
+end
+function ops.awayxel()
+    local function fn() end
+    refuses("xel_keeps_it", Onyx.GetJobMembers("police", fn))
+    refuses("xel_keeps_it", Onyx.GetCharacter(1, fn))
+    refuses("xel_keeps_it", Onyx.SetCharacterJob(1, "police", 0, fn))
+    return "ok"
 end
 function ops.set(source, key, value)
     local p = Onyx.GetPlayer(source)

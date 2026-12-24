@@ -192,6 +192,11 @@ Api.SetJob = guarded("jobs", 2, Jobs.set)
 Api.SetDuty = guarded("jobs", 1, Jobs.setDuty)
 Api.GetJobs = Jobs.list
 Api.GetPlayersByJob = Jobs.players
+-- Those who are away too, by the id of the character (of the player on a server without
+-- characters). `fn` hears the answer a moment later.
+Api.GetJobMembers = ready(Jobs.members)
+Api.GetCharacter = ready(Jobs.character)
+Api.SetCharacterJob = guarded("jobs", 3, Jobs.setFor, ready)
 
 Api.GetGang = withPlayer(Gangs.get)
 Api.HasGang = withPlayer(Gangs.has)

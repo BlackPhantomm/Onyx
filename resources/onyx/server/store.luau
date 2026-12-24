@@ -464,6 +464,42 @@ function Store.unwritten(row)
     return Store.players[row] or Store.writing[row]
 end
 
+-- ---------------------------------------------------------------- the job of somebody away
+-- Only for rows that no record in memory stands for: jobs.luau sees to that. A job
+-- belongs to a character ("c"), or to the player ("p") on a server without characters.
+local AWAY = {
+    c = { table = "characters", name = "first_name || ' ' || last_name", alive = "deleted IS NULL AND " },
+    p = { table = "players", name = "name", alive = "" },
+}
+local SAVED_JOB = [[CASE WHEN json_valid(data) THEN json_extract(data, '$."job.saved".v.name') END AS job,
+    CASE WHEN json_valid(data) THEN json_extract(data, '$."job.saved".v.grade') END AS grade]]
+
+-- Who has this job on the disk, the highest grades first: rows of { id, name, grade }.
+function Store.readMembers(kind, job, count, done)
+    local a = AWAY[kind]
+    db.all(`SELECT * FROM (SELECT id, {a.name} AS name, {SAVED_JOB} FROM {a.table} WHERE {a.alive}1) `
+        .. "WHERE job = ? ORDER BY grade DESC, id LIMIT ?", { job, count }, done)
+end
+
+-- One row of { id, name, job, grade }, false when there is none, nil and why when the
+-- database refused. job and grade are db.NULL for somebody who never had one.
+function Store.readJob(kind, id, done)
+    local a = AWAY[kind]
+    db.all(`SELECT id, {a.name} AS name, {SAVED_JOB} FROM {a.table} WHERE {a.alive}id = ?`, { id }, function(rows, err)
+        done(rows and (rows[1] or false), err)
+    end)
+end
+
+-- Changes the job in what is saved and leaves everything else of it alone, in one
+-- statement, so nothing can come between reading and writing. The same job keeps its
+-- duty. `done` gets how many rows it changed: 0 when there is nobody with this id.
+function Store.patchJob(kind, id, job, grade, done)
+    local a = AWAY[kind]
+    db.run(`UPDATE {a.table} SET data = ` .. [[json_set(data, '$."job.saved".v', json_object('name', ?, 'grade', ?, 'duty',
+        json(CASE WHEN json_extract(data, '$."job.saved".v.name') = ? AND json_extract(data, '$."job.saved".v.duty') THEN 'true' ELSE 'false' END)))]]
+        .. ` WHERE {a.alive}id = ? AND json_valid(data)`, { job, grade, job, id }, done)
+end
+
 function Store.trimLogs()
     if Config.log_days > 0 then
         db.run("DELETE FROM logs WHERE at < ?", { os.time() - Config.log_days * 86400 }, function(_, err)

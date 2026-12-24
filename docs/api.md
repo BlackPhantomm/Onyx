@@ -248,6 +248,9 @@ Jobs are in `jobs/`, one file for each section. Grades count from 0.
 | `player:SetDuty(onDuty)` | `SetDuty, source, onDuty` | true |
 | `Onyx.GetJobs()` | `GetJobs` | Every job and its grades |
 | `Onyx.GetPlayersByJob(name, onDuty?)` | `GetPlayersByJob` | A list of players |
+| `Onyx.GetJobMembers(name, fn)` | `GetJobMembers, name, fn` | true, then `fn(list)` |
+| `Onyx.GetCharacter(id, fn)` | `GetCharacter, id, fn` | true, then `fn(character)` |
+| `Onyx.SetCharacterJob(id, job, grade?, fn?)` | `SetCharacterJob, ...` | true, then `fn(true)` |
 
 ```lua
 { name = "police", label = "Police", section = "police", hasDuty = true, onDuty = false,
@@ -256,6 +259,24 @@ Jobs are in `jobs/`, one file for each section. Grades count from 0.
 
 In the player's game, `Onyx.Get("money")` and `Onyx.Get("job")` have the same, and
 `Onyx.OnChange` says when they change.
+
+**Staff who are away.** The last three work on somebody who isn't on the server too. The
+id is the character's (`player.character.id`), or the player's (`player.id`) on a server
+without characters. They ask the database, so they give true at once and `fn` hears the
+answer a moment later: the value, or `nil` and why (`no_such_character`, `not_loaded`,
+`not_saved`). `SetCharacterJob` needs the right `jobs`. It gives `nil, "busy"` in the
+moment that character is being opened: ask again.
+
+```lua
+Onyx.GetJobMembers("police", function(list)
+    -- The highest grades first, 500 at most. Not for the job of the jobless.
+    -- { { character = 12, name = "Marcus Vale", grade = 2, gradeLabel = "Sergeant", here = false }, ... }
+end)
+Onyx.GetCharacter(12, function(c)
+    -- { character = 12, name = "Marcus Vale", here = true, source = 3, job = { ... } }
+end)
+Onyx.SetCharacterJob(12, "unemployed", 0)   -- fired, also while away
+```
 
 **With XEL on the server**, these read XEL's money and jobs. Changing them gives
 `nil, "xel_keeps_it"`: use XEL's own SDK for that. XEL needs a character to be
@@ -713,7 +734,7 @@ restart everybody stands.
 | `bad_name` | A name is 2 to 20 letters, with a space, `'` or `-` between them |
 | `bad_birth`, `bad_age` | Not a day such as `"1990-01-31"`, or too young or too old |
 | `no_free_slot`, `no_such_character` | |
-| `busy` | The last one isn't done yet |
+| `busy` | The last one isn't done yet, or that character is being opened right now |
 | `too_many_today` | A player can make 10 a day |
 | `cant_delete` | The owner turned that off |
 | `not_loaded`, `not_saved` | The database couldn't. The console says why |
