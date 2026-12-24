@@ -1,9 +1,9 @@
 -- Onyx answering scripts written for XEL. A script of XEL says hello to a resource named
 -- xel_core and gets the players and the lists back; this is that resource, with Onyx
 -- behind it. Written from how those scripts talk, not from XEL's core.
-Core = { version = "1.1.2", mirrors = {}, scripts = {}, stamps = {} }
+Core = { version = "1.1.2", ready = false, mirrors = {}, scripts = {}, stamps = {}, byCitizen = {} }
 
-local mirrors, scripts, stamps = Core.mirrors, Core.scripts, Core.stamps
+local mirrors, scripts, stamps, byCitizen = Core.mirrors, Core.scripts, Core.stamps, Core.byCitizen
 local stamp = 0
 
 local function onyx(name, ...)
@@ -80,9 +80,14 @@ function parts.items(source)
     return totals
 end
 
+-- What scripts keep on a player. Onyx keeps its own there too, under these names, and XEL
+-- scripts get those as money, job and gang, not as theirs.
+local OWN = { "money", "job", "job.saved", "gang", "gang.saved", "character" }
 function parts.metadata(source)
     local all = onyx("GetAllData", source) or {}
-    all.job, all.gang = nil, nil
+    for _, key in OWN do
+        all[key] = nil
+    end
     return all
 end
 
@@ -175,6 +180,7 @@ local function syncAll()
         sync(name)
     end
 end
+Core.syncAll = syncAll
 
 on("xel:hello", function(name)
     if type(name) ~= "string" or #name > 64 or table.find(Config.own, name) then
@@ -188,30 +194,64 @@ end)
 local function unload(source, reason)
     local m = mirrors[source]
     if m then
-        mirrors[source], stamps[source] = nil, nil
+        mirrors[source], stamps[source], byCitizen[m.citizenid] = nil, nil, nil
         emit("xel:playerUnloaded", source, m, reason)
     end
 end
 
 local function load(p)
     unload(p.source, "logout")
-    mirrors[p.source], stamps[p.source] = mirror(p), {}
+    local m = mirror(p)
+    mirrors[p.source], stamps[p.source], byCitizen[m.citizenid] = m, {}, p.source
     syncAll()
 end
 
+-- What scripts hear on top of the part itself. Worked out from what Onyx has now and what
+-- it had, never from what an event says: any script can send an event.
+local tells = {}
+
+function tells.money(source, now, before, reason)
+    for account, balance in now do
+        local by = balance - (before[account] or 0)
+        if by ~= 0 then
+            emit("xel:moneyChanged", source, account, balance, by, reason)
+        end
+    end
+end
+
+function tells.job(source, now, before)
+    emit("xel:jobChanged", source, now, before)
+end
+
+function tells.gang(source, now, before)
+    emit("xel:gangChanged", source, now, before)
+end
+
 -- One part of a player changed, or may have: read it again and tell the scripts.
-function Core.refresh(source, key)
+function Core.refresh(source, key, reason)
     local m = mirrors[source]
-    if not m then
+    if not m or not parts[key] then
         return
     end
-    local now = parts[key](source)
-    if json.encode(now) ~= json.encode(m[key]) then
+    local now, before = parts[key](source), m[key]
+    if json.encode(now) ~= json.encode(before) then
         stamp += 1
         m[key], stamps[source][key] = now, stamp
         emit("xel:playerUpdated", source, key, now, stamp)
+        if tells[key] then
+            tells[key](source, now, before, type(reason) == "string" and reason or nil)
+        end
     end
     return { source, key, m[key], stamps[source][key] or 0 }
+end
+
+-- Onyx says that something changed. That only tells where to look.
+for event, key in { ["onyx:moneyChanged"] = "money", ["onyx:jobChanged"] = "job", ["onyx:gangChanged"] = "gang", ["onyx:dataChanged"] = "metadata", ["phantominventory:changed"] = "items" } do
+    on(event, function(source, _, _, _, reason)
+        if type(source) == "number" then
+            Core.refresh(source, key, key == "money" and reason or nil)
+        end
+    end)
 end
 
 on("onyx:playerLoaded", function(_, snapshot)
@@ -226,17 +266,27 @@ end)
 
 local function start()
     table.clear(mirrors)
+    table.clear(byCitizen)
     for _, p in onyx("GetPlayers") or {} do
-        mirrors[p.source], stamps[p.source] = mirror(p), {}
+        local m = mirror(p)
+        mirrors[p.source], stamps[p.source], byCitizen[m.citizenid] = m, {}, p.source
     end
+    Core.ready = true
     emit("xel:ready", Core.version)
 end
+Core.start = start
 
 provide("onyx", function()
     return true
 end)
 
 on("onyx:ready", start)
+-- The screens and places started again: the scripts say once more what they have there.
+on("onyx_ui:ready", function()
+    if Core.ready then
+        start()
+    end
+end)
 on("resource_started", function()
     if pcall(onyx, "IsReady") and onyx("IsReady") then
         start()

@@ -5,10 +5,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { root, sleep, withServer } from './harness.mjs';
+import { root, sleep, uiProbe, withServer } from './harness.mjs';
 
 const { XEL, INVENTORY } = process.env;
 const skip = XEL ? false : 'no XEL, see the top of this file';
+const skipItems = XEL && INVENTORY ? false : 'no XEL or no INVENTORY, see the top of this file';
+const inventory = { extra: [[INVENTORY, 'phantominventory']], change: uiProbe };
 const standIn = [join(root, 'extras/xel_core'), 'xel_core'];
 const script = name => [join(XEL, name), name];
 
@@ -29,6 +31,18 @@ const sdk = async (s, name, ...args) => JSON.parse((await s.run(`sdk ${name} ${J
 // A player types a command of the script, and what came of it: the line the pattern finds.
 const types = (s, name, source, line, pattern) => s.run(`p_${name} cmd ${source} ${line}`, pattern);
 const sent = m => JSON.parse(m.input.match(/ SENT \S+ \S+ (.*)$/)[1]);
+// What the script sends to a game next, after `does` (a console line).
+const next = async (s, does, event, source = 1) => {
+  const from = s.lines.length;
+  await s.run(does);
+  return sent(await s.line(new RegExp(` SENT ${event} ${source} `), from));
+};
+// The game of a player sends something: to Onyx's places, or to the script.
+const game = (source, event, ...values) => `act ${source} ${event} ${JSON.stringify(values)}`;
+const answers = (name, source, id, value) => `p_${name} act ${source} xel:ui:result ${JSON.stringify([id, value])}`;
+// Onyx takes a use of a place from a player only every 0.7 seconds.
+const USE_EVERY = 800;
+const money = async (s, source = 1) => (await sdk(s, 'GetMoney', source, 'cash'))[0];
 
 test('the dice script of XEL rolls for a player of Onyx', { skip }, () => on(['xel_dice'], async s => {
   await s.line(/XEL scripts can run here\. Onyx answers them\./);
@@ -40,4 +54,121 @@ test('the dice script of XEL rolls for a player of Onyx', { skip }, () => on(['x
   // Too many dice: the script says so with a notice, which is the stand-in's to show.
   const [notice] = sent(await types(s, 'xel_dice', 1, 'roll 11d6', / SENT xel:ui:notify 1 /));
   assert.equal(notice.type, 'error');
+}));
+
+test('the template script of XEL sells its flyer at a stand', { skip: skipItems }, () => on(['xel_template'], async s => {
+  await s.line(/XEL scripts can run here\. Onyx answers them\./);
+  await s.join('Ann');
+  await s.run('start xel_template');
+  await sleep(500);
+  // Its item is in the inventory, and its kind of place can be put on the map.
+  assert.equal((await sdk(s, 'GetItem', 'flyer'))[0].label, 'Flyer');
+  const [stand] = await sdk(s, 'AddPlace', { type: 'flyerstand', name: 'one', x: 10, y: 10, z: 5 });
+  assert.equal(stand.label, 'Flyer stand');
+  await s.run('at 1 10 10 5');
+  await s.run('p_xel_template at 1 10 10 5');
+
+  // Nobody allowed the script anything yet: the player hears that it didn't work, the console how to allow it.
+  let [id, asks] = await next(s, game(1, 'use', stand.id), 'xel:ui:dialog');
+  assert.equal(asks.title, 'Flyer stand');
+  let [notice] = await next(s, answers('xel_template', 1, id, {}), 'xel:ui:notify');
+  assert.deepEqual([notice.text, notice.type], ["That didn't work.", 'error']);
+  assert.equal(await money(s), 500);
+  assert.ok(s.lines.some(l => /"xel_template" wants to .* onyx allow xel_template/.test(l)), 'how to allow it');
+
+  await s.run('onyx allow xel_template money items', /xel_template may now change items/);
+  await sleep(USE_EVERY);
+  [id] = await next(s, game(1, 'use', stand.id), 'xel:ui:dialog');
+  [notice] = await next(s, answers('xel_template', 1, id, {}), 'xel:ui:notify');
+  assert.deepEqual([notice.text, notice.type], ['You took a flyer.', 'success']);
+  assert.equal(await money(s), 498);
+  assert.equal((await sdk(s, 'CountItem', 1, 'flyer'))[0], 1);
+
+  // They said no: nothing is taken.
+  await sleep(USE_EVERY);
+  [id] = await next(s, game(1, 'use', stand.id), 'xel:ui:dialog');
+  await s.run(answers('xel_template', 1, id, null));
+  await sleep(300);
+  assert.equal(await money(s), 498);
+  assert.deepEqual(s.errors(), []);
+}, inventory));
+
+// What a script of XEL asks its core for, as XEL's kit asks it: `done`, what changed, yes or no, and the answer.
+const rpc = async (s, method, ...args) => {
+  const [done, list, ok, ...rest] = JSON.parse((await s.run(`p_xel_dice rpc ${method} ${JSON.stringify(args)}`, / RPC (.*)/))[1]);
+  assert.equal(done, 'done', method);
+  const changes = Array.isArray(list) ? list : []; // nothing changed: an empty table is {} in JSON
+  return { changes, ok, rest, keys: changes.map(c => `${c[0]} ${c[1]}`).sort() };
+};
+const refused = async (s, why, method, ...args) => assert.deepEqual((({ ok, rest }) => [ok, rest[0]])(await rpc(s, method, ...args)), [false, why], method);
+
+test('money, jobs, gangs and what scripts keep: asked the XEL way, done by Onyx', { skip }, () => on(['xel_dice'], async s => {
+  await s.line(/XEL scripts can run here\. Onyx answers them\./);
+  await s.join('Ann');
+  await s.join('Bob');
+
+  // Nobody allowed the script anything.
+  await refused(s, 'not_allowed', 'money.add', '@1', 'cash', 5);
+  assert.equal(await money(s), 500);
+  await s.run('onyx allow xel_dice money jobs gangs', /xel_dice may now change gangs/);
+
+  // The answer carries what changed, so the script knows the new balance at once.
+  let did = await rpc(s, 'money.add', '@1', 'cash', 5, 'A gift');
+  assert.deepEqual([did.ok, did.rest[0], did.keys], [true, true, ['1 money']]);
+  assert.equal(did.changes[0][2].cash, 505);
+  assert.equal(await money(s), 505);
+  await refused(s, 'not_enough_money', 'money.remove', '@1', 'cash', 9000);
+  await refused(s, 'invalid_amount', 'money.add', '@1', 'cash', -1);
+  await refused(s, 'unknown_account', 'money.add', '@1', 'gold', 1);
+  // Onyx has no dirty money unless the server adds the account.
+  await refused(s, 'unknown_account', 'money.add', '@1', 'dirty', 1);
+  did = await rpc(s, 'money.transfer', '@1', '@2', 'cash', 100, 'Rent');
+  assert.deepEqual([did.ok, did.keys], [true, ['1 money', '2 money']]);
+  assert.deepEqual([await money(s), await money(s, 2)], [405, 600]);
+  await refused(s, 'same_person', 'money.transfer', '@1', '@1', 'cash', 1);
+  did = await rpc(s, 'money.move', '@1', 'cash', 'bank', 5);
+  assert.equal(did.changes[0][2].bank, 2505);
+  assert.equal((await rpc(s, 'money.set', '@1', 'cash', 50)).ok, true);
+  assert.equal(await money(s), 50);
+
+  // Somebody who isn't playing, and somebody who never was.
+  await refused(s, 'offline', 'money.add', 'ONXZZZZZ', 'cash', 5);
+  await refused(s, 'not_found', 'money.add', 'somebody', 'cash', 5);
+
+  did = await rpc(s, 'job.set', '@1', 'police', 1);
+  assert.deepEqual([did.ok, did.keys, did.changes[0][2].name], [true, ['1 job'], 'police']);
+  assert.equal((await sdk(s, 'GetJob', 1))[0].name, 'police');
+  await refused(s, 'unknown_job', 'job.set', '@1', 'wizard', 0);
+  await refused(s, 'unknown_grade', 'job.set', '@1', 'police', 99);
+  assert.equal((await rpc(s, 'job.duty', '@1', true)).changes[0][2].onDuty, true);
+  await refused(s, 'unknown_gang', 'gang.set', '@1', 'wizards', 0);
+
+  // What a script keeps on a player is saved with their Onyx character.
+  did = await rpc(s, 'meta.set', '@1', 'thirst', 40);
+  // Only what scripts keep: not what Onyx keeps there itself, such as the character.
+  assert.deepEqual([did.ok, did.keys, did.changes[0][2]], [true, ['1 metadata'], { thirst: 40 }]);
+  assert.equal((await sdk(s, 'Get', 1, 'thirst'))[0], 40);
+  // Adding stays between two ends, 0 and 100 unless the script names others.
+  assert.deepEqual((await rpc(s, 'meta.add', '@1', 'thirst', 90)).rest, [100]);
+  assert.deepEqual((await rpc(s, 'meta.add', '@1', 'thirst', -500, 10, 50)).rest, [10]);
+  await refused(s, 'invalid_amount', 'meta.add', '@1', 'thirst', 'much');
+  await refused(s, 'invalid_metadata', 'meta.set', '@1', 'job', 'x');
+
+  did = await rpc(s, 'character.get', '@2');
+  assert.deepEqual([did.ok, did.rest[0].source, did.rest[0].money.cash], [true, 2, 600]);
+  assert.deepEqual(s.errors(), []);
+}));
+
+test('what Onyx can not do for XEL scripts yet, it says, once', { skip }, () => on(['xel_dice'], async s => {
+  await s.line(/XEL scripts can run here\. Onyx answers them\./);
+  await s.join('Ann');
+  const said = /\[onyx\] xel_dice asked for vehicle\.store, which Onyx can't do for XEL scripts yet\./;
+  await refused(s, 'unsupported', 'vehicle.store', '@1', 'ABC123');
+  await refused(s, 'unsupported', 'vehicle.store', '@1', 'ABC123');
+  assert.equal(s.lines.filter(l => said.test(l)).length, 1);
+  // A script can only ask in its own name, and only one that said hello is heard.
+  assert.match((await s.run('p_xel_dice rpc money.add as onyx ["@1","cash",5]', / RPC (.*)/))[1], /^(\[\]|\{\})$/);
+  // Asked by a script whose call got no answer. Nothing is ever on its way here.
+  assert.deepEqual(JSON.parse((await s.run('p_xel_dice ask xel_core rpc.resend', / ASKED (.*)/))[1]), [true, false]);
+  assert.deepEqual(s.errors(), []);
 }));

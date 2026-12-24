@@ -154,20 +154,24 @@ function actions.restore(source, args)
     end)
 end
 
+-- `onyx allow xel_shops money items`: several rights in one go, each answered.
 local function decide(allowed)
     return function(source, args)
-        local script, right = args[2], args[3]
-        if not script or not right then
+        local script = args[2]
+        if not script or not args[3] then
             return reply(source, `Use: /onyx {args[1]} <script> money|jobs|gangs|items|characters|cars|doors`)
         end
-        local ok, why = Access.set(script, right, allowed)
-        if not ok then
-            return reply(source, why == "in_config" and "That one is set in config/access.luau. Change it there."
-                or why == "no_such_right" and "It is money, jobs, gangs, items, characters, cars or doors." or `Not done: {why}`)
+        for i = 3, math.min(#args, 12) do
+            local right = args[i]
+            local ok, why = Access.set(script, right, allowed)
+            if not ok then
+                return reply(source, why == "in_config" and "That one is set in config/access.luau. Change it there."
+                    or why == "no_such_right" and "It is money, jobs, gangs, items, characters, cars or doors." or `Not done: {why}`)
+            end
+            local text = `{script} {allowed and "may now" or "may no longer"} {right == "characters" and "pick" or right == "doors" and "lock and unlock" or "change"} {right}`
+            Log.add("access", `{text}, says {who(source)}`, { source = source, script = "onyx" })
+            reply(source, `{text}.`)
         end
-        local text = `{script} {allowed and "may now" or "may no longer"} {right == "characters" and "pick" or right == "doors" and "lock and unlock" or "change"} {right}`
-        Log.add("access", `{text}, says {who(source)}`, { source = source, script = "onyx" })
-        reply(source, `{text}.`)
     end
 end
 
@@ -228,7 +232,7 @@ end, {
         "characters <number>: the characters of a player",
         "restore <character number>: bring a deleted one back",
         "scripts: which scripts may change money, jobs, gangs, items and characters",
-        "allow <script> money|jobs|gangs|items|characters, and deny: decide that",
+        "allow <script> money|jobs|gangs|items|characters|cars|doors (one or more), and deny: decide that",
         "logs [how many]: the last lines of the log",
     },
     complete = { { "status", "player", "money", "job", "jobs", "gang", "gangs", "characters", "restore", "scripts", "allow", "deny", "logs" } },
