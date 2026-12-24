@@ -1,6 +1,6 @@
 # XEL scripts on Onyx alone
 
-The design of chunk 7. **Being built.** The pictures are mockups.
+Chunk 7. **Step 7a is built**, 7b and 7c are next. The pictures are the mockups it was built from.
 
 ![A prompt, notices and progress](xel-scripts-screen.jpg)
 ![A menu and a form](xel-scripts-menu.jpg)
@@ -27,6 +27,14 @@ It isn't here to push XEL out. A server with the real XEL is a later chunk, docs
 - **What it can't do yet, it says.** The script gets a reason and the console one line, such as
   "xel_garage asked for vehicle.store, which Onyx can't do for XEL scripts yet."
 
+## Setting it up
+1. Copy `extras/xel_core` into the server's resources, and the XEL scripts you want. Not XEL itself.
+2. Allow each script what it changes, in the server window: `onyx allow xel_shops money items`.
+   Until then it pays and takes nothing, and the window says which command is missing.
+3. Put its places on the map in the game with `/place`.
+4. For robberies, add `{ name = "dirty", label = "Dirty money" }` to `Config.accounts` in
+   `onyx/config/money.luau`. Without it the script is paid nothing, and the window says so once.
+
 ## Who is who
 | XEL scripts ask for | They get |
 |---|---|
@@ -43,6 +51,17 @@ Only players who are playing can be changed. For somebody who left, the script h
    Tried with XEL's template, dice, robbery, driving school and shop shelves.
 2. **7b**: shared job accounts and job menus (fishing, delivery, taxi, repair, mechanic).
 3. **7c**: cars and what's left (garage, fuel, keys, banking).
+
+## What runs today
+| Script | Works | Not yet |
+|---|---|---|
+| `xel_template`, `xel_dice` | All of it | |
+| `xel_shops` | Shops with shelves, paid in cash or from the bank | Guns: nothing on Onyx gives the weapon licence. Dealerships: a car can't be handed over before 7c. The dealers' `sell` in the job menu: 7b |
+| `xel_robbery` | Holding up a shop's clerk, the fence, marked bills | Safes, vaults and jewellery cases are untried. The pawn shop asks for an item Onyx doesn't have. The police alert needs `xel_jobs`. Robbing the game's own shops (`native` in its config) is untried: the robber may lose as much cash as the bills are worth, so try that in the game first |
+| `xel_school` | The theory test and its bill in cash or bank, starting a driving test (the vehicle waits, the first check point shows), stopping it, running out of time, and the staff putting schools and check points on the map | Driving the route to the end and getting the licence is untried, and so are the faults on the way (too fast, a knock, leaving the vehicle): the test players can't sit in a car |
+
+All of this is tried on a test server with a stand-in for the game. Nothing has been tried in the
+game yet.
 
 ## Other ways, and why not
 - **Changing every script, or its copy of XEL's SDK**: then nobody can update them, and it has to be

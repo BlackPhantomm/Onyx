@@ -215,13 +215,17 @@ My own scripts will use it, but it isn't being made just for them.
 
 ## With XEL
 
-Onyx will run on its own or alongside
-[XEL](https://github.com/xel-framework/xel). If XEL is on the server, XEL keeps
-the money and items, so nothing gets counted twice. The plan is that a script
-written once works on both.
+Scripts made for [XEL](https://github.com/xel-framework/xel) run on a server
+that only has Onyx, with not a line changed in them. Put `extras/xel_core` in
+your resources and allow each script what it needs. The first ones run today:
+the template, dice, shop shelves, robberies and the driving school. What works
+and what doesn't yet is in [docs/xel-scripts.md](docs/xel-scripts.md).
 
-Onyx isn't here to push XEL out. It's a lighter base for any kind of server, and
-I want the two to work well together.
+Onyx will also run alongside XEL. If XEL is on the server, XEL keeps the money
+and items, so nothing gets counted twice.
+
+Onyx isn't here to push XEL out. It's a framework of its own for any kind of
+server, and I want the two to work well together.
 
 ## Plan
 
