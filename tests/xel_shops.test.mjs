@@ -271,6 +271,21 @@ test('an admin puts a gun shop on the map with /place, and a shopkeeper stands t
   assert.deepEqual(s.errors(), []);
 }, inventory));
 
+test('a long list under a field of /place ends at a whole word, with … after it', { skip }, () => on(['xel_shops'], async s => {
+  await s.line(ready);
+  await s.join('Ann');
+  await s.run('rank 1 admin');
+  await sleep(300);
+  await stands(s, 10);
+  const from = s.lines.length;
+  await s.run('cmd 1 place dealership');
+  const [, id] = await screen(s, from);
+  const [, , form] = await screen(s, await answer(s, id, 1));
+  const help = form.fields.find(f => f.name === 'category').placeholder;
+  assert.match(help, /^to sell only one: \w+(, \w+)* …$/);
+  assert.ok([...help].length <= 80, help);
+}, inventory));
+
 test('a shelf put down with nothing said sells the general things', { skip }, () => on(['xel_shops'], async s => {
   await s.line(ready);
   await s.join('Ann');

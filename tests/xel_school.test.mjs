@@ -420,6 +420,14 @@ test('the staff are asked what a check point is for, and one for the motorbike i
   assert.equal(times(s, 'notify', from), 0);
   [checks] = await sdk(s, 'GetPlaces', 'driving_check');
   assert.deepEqual(checks.map(c => c.name), ['First']);
+  // A check point between two others: a turn like 1.5 is taken, as the school sorts by number.
+  [, id] = await asked(s, 'cmd 1 place driving_check');
+  [, id] = await asked(s, game(1, 'answer', id, 1));
+  from = s.lines.length;
+  await s.run(game(1, 'answer', id, { name: 'Between', only: 'bike', step: 1.5 }));
+  await s.line(/ SENT notify 1 .*Between is on the map/, from);
+  [checks] = await sdk(s, 'GetPlaces', 'driving_check');
+  assert.deepEqual(checks.map(c => [c.name, c.data.step]), [['First', 1], ['Between', 1.5]]);
 
   const { question } = await theory(s, place);
   await sits(s, question, true);

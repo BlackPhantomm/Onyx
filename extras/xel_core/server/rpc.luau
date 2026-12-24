@@ -352,8 +352,23 @@ end
 -- What /place asks for a kind. XEL scripts give a name and a few words for each
 -- ({ stock = "what it sells" }), Onyx wants a list. In the order of the names: a script
 -- says them in none. A name Onyx would refuse the whole kind for is left out. "step" is the
--- turn of a place on a way, for every XEL script: a number, and the next one is filled in.
+-- turn of a place on a way, for every XEL script: a number (1.5 goes between 1 and 2), and the
+-- next one is filled in.
 local OWN = { name = true, sign = true, radius = true }
+-- The help under a field: Onyx shows 80 letters. A longer line ends at a whole word, and says
+-- with its last sign that there is more.
+local HELP = 80
+local function help(words)
+    if type(words) ~= "string" then
+        return nil
+    end
+    if (utf8.len(words) or #words) <= HELP then
+        return words
+    end
+    local cut = string.sub(words, 1, (utf8.offset(words, HELP - 1) or HELP - 1) - 1)
+    cut = string.match(cut, "^(.*%S)%s+%S*$") or cut
+    return (string.gsub(cut, "[,;:]$", "")) .. " …"
+end
 local function asked(fields)
     if type(fields) ~= "table" or #fields > 0 then
         return fields
@@ -365,9 +380,10 @@ local function asked(fields)
             table.insert(list, {
                 name = name,
                 label = name,
-                placeholder = type(words) == "string" and words or nil,
+                placeholder = help(words),
                 type = turn and "number" or nil,
                 count = turn or nil,
+                decimals = turn or nil,
             })
         end
     end
