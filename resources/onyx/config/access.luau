@@ -13,6 +13,10 @@ Config.access = {
     -- "allow": every script can, unless you deny it.
     new_scripts = "ask",
 
+    -- Stand-ins for other frameworks. These may ask on behalf of another script, which then
+    -- needs the permission itself. They can use any name, so only add what you trust.
+    go_betweens = { "xel_core" },
+
     -- You can also write them down here. What is here can't be changed by command.
     -- my_shop = { money = true, jobs = false, gangs = false, items = true },
     scripts = {

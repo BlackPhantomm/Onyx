@@ -28,11 +28,20 @@ local function withAccount(fn)
     end
 end
 
+-- Who is asking? A go-between (config/access.luau) asks for another script, whose name
+-- counts then. Only for its own call: a script that hears of the change meanwhile and
+-- calls Onyx too is still itself.
+local acting = nil
+local function caller()
+    local script = invoking()
+    return acting and acting.by == script and acting.script or script
+end
+
 -- For a script that was allowed to. `args` is how many values the function takes:
 -- anything after them is dropped, and the name of the calling script comes next.
 local function guarded(right, args, fn, with)
     return (with or withPlayer)(function(record, ...)
-        local script = invoking()
+        local script = caller()
         if not Access.allows(script, right) then
             return nil, "not_allowed"
         end
@@ -56,7 +65,7 @@ function Api.IsAllowed(right, script)
     if not table.find(Access.rights, right) then
         return nil, "no_such_right"
     end
-    local asking = invoking()
+    local asking = caller()
     if script ~= nil and script ~= asking then
         if type(script) ~= "string" or script == "" or #script > 64 then
             return nil, "bad_script"
@@ -181,6 +190,11 @@ Api.AddItem = guarded("items", 4, Items.add)
 Api.RemoveItem = guarded("items", 4, Items.remove)
 Api.BuyItem = guarded("items", 6, Items.buy)
 Api.SellItem = guarded("items", 6, Items.sell)
+-- Several items and money at once: { take = { { name, count, metadata } }, give = {...},
+-- money = -20, account = "cash" }. All of it, or nothing.
+Api.Exchange = withPlayer(function(record, deal, reason)
+    return Items.exchange(record, deal, reason, caller())
+end)
 Api.GetItem = Items.get
 Api.GetItemList = Items.all
 
@@ -238,9 +252,34 @@ end
 
 function Api.Log(category, text, info)
     info = type(info) == "table" and info or {}
-    return Log.add(category, text, { source = info.source, data = info.data, script = invoking() })
+    return Log.add(category, text, { source = info.source, data = info.data, script = caller() })
+end
+
+-- A script from another framework calls a stand-in for that framework, and the stand-in
+-- calls Onyx. With this it says who it is for: that script needs the permission, and its
+-- name is in the log. call("onyx", "As", "xel_shops", "AddMoney", source, "cash", 5)
+local function as(script, name, ...)
+    local by = invoking()
+    if not table.find(Config.access.go_betweens, by) then
+        return nil, "not_allowed"
+    elseif type(script) ~= "string" or script == "" or #script > 64 then
+        return nil, "bad_script"
+    end
+    local fn = type(name) == "string" and Api[name]
+    if not fn then
+        return nil, "no_such_function"
+    end
+    local before = acting
+    acting = { by = by, script = script }
+    local result = table.pack(pcall(fn, ...))
+    acting = before
+    if not result[1] then
+        error(result[2], 0)
+    end
+    return table.unpack(result, 2, result.n)
 end
 
 for name, fn in Api do
     provide(name, fn)
 end
+provide("As", as)

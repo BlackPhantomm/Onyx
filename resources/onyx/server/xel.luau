@@ -10,6 +10,10 @@ function Xel.check()
     if Xel.here or Config.xel == "no" then
         return Xel.here
     end
+    -- Onyx's own stand-in for XEL has the same name, but the money stays here.
+    if Config.xel ~= "yes" and call("xel_core", "onyx") == true then
+        return false
+    end
     if Config.xel == "yes" or call("xel_core", "isReady") ~= nil then
         Xel.here = true
         Core.say("XEL is here: it keeps the money and the jobs, Onyx only reads them")

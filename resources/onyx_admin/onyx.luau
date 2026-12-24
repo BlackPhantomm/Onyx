@@ -300,6 +300,12 @@ if SERVER then
         return ask("IsAllowed", right) == true
     end
 
+    -- Several items and money at once, all of it or nothing:
+    -- { take = { { name = "fish", count = 3 } }, give = {}, money = 60, account = "cash" }
+    function Onyx.Exchange(source, deal, reason)
+        return ask("Exchange", source, deal, reason)
+    end
+
     -- false when XEL is on the server and keeps it, and while Onyx isn't ready.
     function Onyx.KeepsMoney()
         return ask("KeepsMoney") == true

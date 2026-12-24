@@ -637,6 +637,60 @@ function steps.xelitems(name)
     refuses("xel_keeps_it", byName(name):BuyItem("water", 1, "cash", 5))
 end
 
+-- One script asking for another one.
+function steps.asno(name)
+    refuses("not_allowed", call("onyx", "As", "onyx_admin", "AddMoney", byName(name).source, "cash", 5, "x"))
+    same(byName(name):GetMoney("cash"), 500, "cash")
+end
+
+function steps.asask(name)
+    local source = byName(name).source
+    refuses("not_allowed", call("onyx", "As", "some_shop", "AddMoney", source, "cash", 5, "x"))
+    refuses("not_allowed", call("onyx", "As", "some_shop", "SetJob", source, "police", 1))
+    refuses("no_such_function", call("onyx", "As", "some_shop", "Nope", source))
+    refuses("no_such_function", call("onyx", "As", "some_shop", "As", "onyx_admin", "GetRank", source))
+    refuses("bad_script", call("onyx", "As", "", "GetRank", source))
+    same(call("onyx", "As", "some_shop", "GetMoney", source, "cash"), 500, "reading")
+end
+
+-- While it is changed another script hears of it. That one doesn't get the name as well.
+function steps.asmay(name)
+    local source = byName(name).source
+    same(call("onyx", "As", "some_shop", "AddMoney", source, "cash", 25, "A tip"), 525, "as the shop")
+    same(call("onyx", "IsAllowed", "jobs"), true, "itself again")
+end
+
+function steps.aslog()
+    same({ seen.log.script, seen.log.category }, { "some_shop", "money" }, "in the log")
+end
+
+function steps.keeps(name)
+    same(Onyx.KeepsMoney(), true, "Onyx keeps it")
+    same(byName(name):AddMoney("cash", 5, "x"), 505, "adding")
+end
+
+function steps.exchange(name)
+    local p = byName(name)
+    local function deal(d, why) return Onyx.Exchange(p.source, d, why or "Deal") end
+    same(deal({ give = { { name = "mask", count = 2 }, { name = "scrap", count = 3 } }, money = -20 }), true, "bought two things")
+    same({ p:CountItem("mask"), p:CountItem("scrap"), p:GetMoney("cash") }, { 2, 3, 480 }, "after")
+    refuses("not_enough", deal({ give = { { name = "mask", count = 1 } }, money = -481 }))
+    refuses("missing", deal({ take = { { name = "mask", count = 1 }, { name = "scrap", count = 4 } }, money = 5 }))
+    refuses("no_such_account", deal({ take = { { name = "mask", count = 1 } }, money = 5, account = "gold" }))
+    refuses("use_money", deal({ give = { { name = "cash", count = 1 } } }))
+    refuses("bad_count", deal({ give = { { name = "mask", count = -1 } } }))
+    refuses("bad_amount", deal({ give = { { name = "mask", count = 1 } }, money = 0.5 }))
+    refuses("bad_value", deal({}))
+    refuses("bad_value", deal({ give = { mask = 1 } }))
+    same({ p:CountItem("mask"), p:CountItem("scrap"), p:GetMoney("cash") }, { 2, 3, 480 }, "nothing changed")
+    same(deal({ take = { { name = "mask", count = 1 } }, give = { { name = "lockpick", count = 1 } }, money = 7, account = "bank" }), true, "traded")
+    same({ p:CountItem("mask"), p:CountItem("lockpick"), p:GetMoney("bank") }, { 1, 1, 2507 }, "traded, after")
+    same(deal({ money = 3 }), true, "money alone")
+    refuses("not_allowed", call("onyx", "As", "some_shop", "Exchange", p.source, { money = 5 }, "x"))
+    refuses("not_allowed", call("onyx", "As", "some_shop", "Exchange", p.source, { give = { { name = "mask", count = 1 } } }, "x"))
+    same(p:GetMoney("cash"), 483, "at the end")
+end
+
 -- And without it.
 function steps.noitems(name)
     local p = byName(name)
