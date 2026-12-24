@@ -102,6 +102,19 @@ const rpc = async (s, method, ...args) => {
 };
 const refused = async (s, why, method, ...args) => assert.deepEqual((({ ok, rest }) => [ok, rest[0]])(await rpc(s, method, ...args)), [false, why], method);
 
+// The template doesn't start with the server. Most scripts do, before Onyx is ready.
+const early = to => {
+  const manifest = join(to, 'xel_template/resource.toml');
+  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('autostart = false', ''));
+};
+
+test('a script that starts with the server, before Onyx is ready, brings its things all the same', { skip: skipItems }, () => on(['xel_template'], async s => {
+  await s.line(/Onyx [\d.]+ is ready/);
+  for (let i = 0; i < 40 && !(await sdk(s, 'GetItem', 'flyer'))[0]; i++) await sleep(100);
+  assert.equal((await sdk(s, 'GetItem', 'flyer'))[0].label, 'Flyer');
+  assert.deepEqual(s.lines.filter(l => /not_ready|error/i.test(l)), []);
+}, { ...inventory, change: to => { inventory.change(to); early(to); } }));
+
 test('money, jobs, gangs and what scripts keep: asked the XEL way, done by Onyx', { skip }, () => on(['xel_dice'], async s => {
   await s.line(/XEL scripts can run here\. Onyx answers them\./);
   await s.join('Ann');
@@ -182,6 +195,14 @@ test('items: asked the XEL way, kept by the inventory of Onyx', { skip: skipItem
   await s.run('start xel_template');
   for (let i = 0; i < 40 && !(await sdk(s, 'GetItem', 'flyer'))[0]; i++) await sleep(100);
 
+  // A script brings an item of its own: the games hear the new list.
+  const start = s.lines.length;
+  await rpc(s, 'registry.item', 'leaflet', { label: 'Leaflet', weight: 10 });
+  const [key, items] = await tells(s, 'xel:client:shared', 2, start);
+  assert.deepEqual([key, items.leaflet.label, items.flyer.label], ['items', 'Leaflet', 'Flyer']);
+  await sleep(200);
+  assert.equal(times(s, 'xel:client:shared', start), 2); // Ann and Bob
+
   await refused(s, 'not_allowed', 'item.add', '@1', 'flyer', 3);
   await s.run('onyx allow xel_template items', /xel_template may now change items/);
   let did = await rpc(s, 'item.add', '@1', 'flyer', 3);
@@ -233,4 +254,126 @@ test('items: asked the XEL way, kept by the inventory of Onyx', { skip: skipItem
   assert.deepEqual(JSON.parse((await s.run('p_xel_template ask phantominventory mode', / ASKED (.*)/))[1]), [true, 'own']);
   assert.deepEqual(JSON.parse((await s.run('p_phantominventory ask xel_core rpc.resend', / ASKED (.*)/))[1]), [true, 'nothing']);
   assert.deepEqual(s.errors(), []);
-}, { extra: inventory.extra, change: to => { uiProbe(to); probe('phantominventory')(to); } }));
+}, { extra: inventory.extra, change: to => { uiProbe(to); probe('phantominventory', 'xel_core')(to); } }));
+
+// The stand-in itself with the probe in it: what it sends to the games, and what they send to it.
+const core = { change: to => probe('xel_core')(to) };
+const tells = (s, event, source, from) => s.line(new RegExp(` SENT ${event} ${source} `), from).then(sent);
+const times = (s, event, from) => s.lines.slice(from).filter(l => l.includes(` SENT ${event} `)).length;
+
+test('the games hear who their player is, and what changes', { skip }, () => on(['xel_dice'], async s => {
+  await s.line(/XEL scripts can run here\. Onyx answers them\./);
+  let from = s.lines.length;
+  await s.join('Ann');
+  const [me, shared] = await tells(s, 'xel:client:load', 1, from);
+  assert.match(me.citizenid, /^ONX\w{5}$/);
+  assert.deepEqual([me.source, me.fullname, me.money.cash, me.job.name], [1, 'Ann Tester', 500, 'unemployed']);
+  assert.deepEqual([shared.jobs.police.label, shared.config.currency], ['Police', '$']);
+  assert.equal(me.metadata.money, undefined);
+
+  // Only the part that changed, whole.
+  from = s.lines.length;
+  await sdk(s, 'AddMoney', 1, 'cash', 5);
+  assert.deepEqual((await tells(s, 'xel:client:update', 1, from)).map(v => v.cash ?? v), ['money', 505]);
+  await sleep(200);
+  assert.equal(times(s, 'xel:client:update', from), 1);
+
+  // A script started again in a game asks who its player is: once, however often it asks.
+  from = s.lines.length;
+  await s.run('p_xel_core act 1 xel:client:hello []');
+  await s.run('p_xel_core act 1 xel:client:hello []');
+  await s.run('p_xel_core act 7 xel:client:hello []');
+  assert.equal((await tells(s, 'xel:client:load', 1, from))[0].money.cash, 505);
+  await sleep(500);
+  assert.equal(times(s, 'xel:client:load', from), 1);
+
+  // Back at choosing who to play: nobody for the scripts.
+  from = s.lines.length;
+  await s.run('p_xel_core emit onyx:choosing [1]');
+  await s.line(/ SENT xel:client:unload 1 /, from);
+  assert.deepEqual(s.errors(), []);
+}, core));
+
+test('the screens XEL scripts ask for are the ones of Onyx', { skip }, () => on(['xel_dice'], async s => {
+  await s.line(/XEL scripts can run here\. Onyx answers them\./);
+  await s.join('Ann');
+  // What the stand-in's part in the game passes on, and what it gets back for the script.
+  const shows = async (...ask) => {
+    const from = s.lines.length;
+    await s.run(`p_xel_core act 1 xel_core:ask ${JSON.stringify(ask)}`);
+    return JSON.parse((await s.line(/SENT ask 1 (.*)/, from))[1]);
+  };
+  const back = async (id, ...value) => {
+    const from = s.lines.length;
+    await s.run(`act 1 answer ${JSON.stringify([id, ...value])}`);
+    return tells(s, 'xel_core:answer', 1, from);
+  };
+  const MENU = { title: 'Corner shop', subtitle: 'Open', back: true, items: [{ label: 'Water', right: '$5', description: 'Cold' }, { label: 'Bread', disabled: true }] };
+
+  let [kind, id, def] = await shows('menu', 'm1', MENU);
+  assert.deepEqual([kind, def.title, def.subtitle, def.items[0].right, def.items[1].disabled], ['menu', 'Corner shop', 'Open', '$5', true]);
+  assert.deepEqual(await back(id, 1), ['m1', 1]);
+  [, id] = await shows('menu', 'm2', MENU);
+  assert.deepEqual(await back(id, 'back'), ['m2', 'back']);
+  [, id] = await shows('menu', 'm3', MENU);
+  assert.deepEqual(await back(id, false), ['m3', false]);
+
+  // A new one while the last is up: the last one is over.
+  await shows('menu', 'm4', MENU);
+  let from = s.lines.length;
+  [, id] = await shows('menu', 'm5', MENU);
+  assert.deepEqual(await tells(s, 'xel_core:answer', 1, from), ['m4', false]);
+  await back(id, false);
+
+  // Asking for values, and asking yes or no (which XEL scripts do with no fields).
+  [kind, id, def] = await shows('dialog', 'd1', { title: 'How many', fields: [{ name: 'n', label: 'Count', type: 'number', min: 1, max: 5, required: true }, { name: 'gift', label: 'As a gift', type: 'check' },
+    { name: 'kind', label: 'Kind', type: 'select', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] }, { name: 'note', label: 'Note' }] });
+  assert.deepEqual([kind, def.title, def.fields.map(f => f.type).join()], ['form', 'How many', 'number,check,select,text']);
+  assert.deepEqual(await back(id, { n: 3, kind: 'b' }), ['d1', { n: 3, gift: false, kind: 'b' }]);
+  [kind, id, def] = await shows('dialog', 'd2', { title: 'Flyer stand', text: 'Buy one?', fields: [] });
+  assert.deepEqual([kind, def.title, def.text], ['confirm', 'Flyer stand', 'Buy one?']);
+  assert.deepEqual(await back(id, true), ['d2', {}]);
+  [, id] = await shows('dialog', 'd3', { title: 'Flyer stand', text: 'Buy one?', fields: [] });
+  assert.deepEqual(await back(id, false), ['d3', false]);
+
+  // Something that takes a while: done when the time is up, or stopped where the script allows.
+  from = s.lines.length;
+  [kind, id, def] = await shows('progress', 'p1', { label: 'Reading', ms: 300 });
+  assert.deepEqual([kind, def.label, def.ms], ['progress', 'Reading', 300]);
+  assert.deepEqual(await tells(s, 'xel_core:answer', 1, from), ['p1', true]);
+  [, id] = await shows('progress', 'p2', { label: 'Reading', ms: 5000, cancel: true });
+  assert.deepEqual(await back(id, false), ['p2', false]);
+  // The script takes it away itself: nothing to answer.
+  [, id] = await shows('progress', 'p3', { label: 'Reading', ms: 5000 });
+  from = s.lines.length;
+  await s.run('p_xel_core act 1 xel_core:close ["p3"]');
+  await s.line(/SENT close 1 /, from);
+  await s.run('p_xel_core act 1 xel_core:close ["p3"]');
+  await sleep(200);
+  assert.equal(times(s, 'xel_core:answer', from), 0);
+
+  // A notice.
+  from = s.lines.length;
+  await s.run(`p_xel_core act 1 xel_core:notify ${JSON.stringify([{ text: 'It says: be kind.', type: 'success', ms: 3000 }])}`);
+  assert.deepEqual(JSON.parse((await s.line(/SENT notify 1 (.*)/, from))[1]), ['It says: be kind.', 'success', 3000]);
+
+  // What can't be shown is over at once, and nothing breaks on what isn't a screen at all.
+  from = s.lines.length;
+  await s.run('p_xel_core act 1 xel_core:ask ["menu","m9",{"title":"Empty","items":[]}]');
+  assert.deepEqual(await tells(s, 'xel_core:answer', 1, from), ['m9', false]);
+  assert.equal(JSON.parse((await s.line(/ SENT notify 1 (.*)/, from))[1])[0], 'Empty'); // as XEL does: it says the title
+  for (const bad of ['["menu","x"]', '["tea","x",{}]', '[1,2,3]', '["menu",{},{}]', `["menu","${'x'.repeat(80)}",{}]`]) await s.run(`p_xel_core act 1 xel_core:ask ${bad}`);
+  await s.run('p_xel_core act 1 xel_core:notify [5]');
+  await s.run('p_xel_core act 9 xel_core:ask ["menu","m1",{"title":"A","items":[{"label":"B"}]}]');
+  await sleep(200);
+  assert.deepEqual(s.errors(), []);
+
+  // The screens of Onyx start again with a menu up: its script hears a no, and doesn't wait.
+  await shows('menu', 'm10', { title: 'Stand', items: [{ label: 'Flyer' }] });
+  await shows('progress', 'p10', { label: 'Reading', ms: 60000 });
+  from = s.lines.length;
+  await s.run('restart onyx_ui');
+  await tells(s, 'xel_core:answer', 1, from);
+  await sleep(300);
+  assert.deepEqual(s.lines.slice(from).filter(l => l.includes(' SENT xel_core:answer 1 ')).map(l => JSON.parse(l.match(/ SENT \S+ \S+ (.*)$/)[1])).sort(), [['m10', false], ['p10', false]]);
+}, { change: to => { uiProbe(to); probe('xel_core')(to); } }));

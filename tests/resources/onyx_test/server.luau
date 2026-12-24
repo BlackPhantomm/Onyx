@@ -825,6 +825,9 @@ register_command("ui", function(_, args, raw)
     if args[2] == "Notify" then
         return print("ASKED", json.encode({ p:Notify(table.unpack(def)) }))
     end
+    if args[2] == "Close" then
+        return print("ASKED", json.encode({ p:Close(def) }))
+    end
     local ok, why = p[args[2]](p, def, function(...)
         print(`GOT {args[2]} {json.encode({ ... })} of {select("#", ...)}`)
     end)

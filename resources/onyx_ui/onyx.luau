@@ -191,9 +191,10 @@ if SERVER then
         return call("onyx_ui", "Progress", self.source, def, fn)
     end
 
-    -- Closes what this script has open with them.
-    function Player:Close()
-        return call("onyx_ui", "Close", self.source)
+    -- Closes what this script has open with them: all of it, or only the "question" or
+    -- the "progress".
+    function Player:Close(what)
+        return call("onyx_ui", "Close", self.source, what)
     end
 
     function Onyx.IsReady()

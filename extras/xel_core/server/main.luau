@@ -187,8 +187,30 @@ on("xel:hello", function(name)
         return
     end
     scripts[name] = true
-    sync(name)
+    -- Before Onyx is ready there is nothing to tell. Ready is said to everybody, and they
+    -- say hello again.
+    if Core.ready then
+        sync(name)
+    end
 end)
+
+-- The scripts in a player's game hear who they play and the lists, and after that only what
+-- changes.
+function Core.toGame(source)
+    local m = mirrors[source]
+    if m and player(source) then
+        net.emit(source, "xel:client:load", m, shared())
+    end
+end
+
+function Core.toGames(key)
+    local value = shared()[key]
+    for source in mirrors do
+        if player(source) then
+            net.emit(source, "xel:client:shared", key, value)
+        end
+    end
+end
 
 -- ---------------------------------------------------------------- players
 local function unload(source, reason)
@@ -196,6 +218,10 @@ local function unload(source, reason)
     if m then
         mirrors[source], stamps[source], byCitizen[m.citizenid] = nil, nil, nil
         emit("xel:playerUnloaded", source, m, reason)
+        -- Their game too, when they are still there.
+        if reason ~= "left" and player(source) then
+            net.emit(source, "xel:client:unload")
+        end
     end
 end
 
@@ -204,6 +230,7 @@ local function load(p)
     local m = mirror(p)
     mirrors[p.source], stamps[p.source], byCitizen[m.citizenid] = m, {}, p.source
     syncAll()
+    Core.toGame(p.source)
 end
 
 -- What scripts hear on top of the part itself. Worked out from what Onyx has now and what
@@ -238,6 +265,9 @@ function Core.refresh(source, key, reason)
         stamp += 1
         m[key], stamps[source][key] = now, stamp
         emit("xel:playerUpdated", source, key, now, stamp)
+        if player(source) then
+            net.emit(source, "xel:client:update", key, now)
+        end
         if tells[key] then
             tells[key](source, now, before, type(reason) == "string" and reason or nil)
         end

@@ -244,11 +244,13 @@ function Screens.notify(source, text, kind, ms)
     return true
 end
 
--- What the script itself has open with this player.
-function Screens.close(source)
+-- What the script itself has open with this player: all of it, or with "question" or
+-- "progress" only that.
+function Screens.close(source, what)
     local by = invoking()
-    for _, list in { asked, busy } do
-        if list[source] and list[source].by == by then
+    for _, one in { { "question", asked }, { "progress", busy } } do
+        local list = one[2]
+        if (what == nil or what == one[1]) and list[source] and list[source].by == by then
             drop(list, source)
         end
     end

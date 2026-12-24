@@ -108,6 +108,22 @@ test('a newer question closes the older one, and a progress runs beside it', () 
   assert.deepEqual(await sent(s, 'close', at), [4]);
 }));
 
+test('a script can close its progress and leave its question, or the other way round', () => on(async s => {
+  await ask(s, 'Progress', { label: 'Fishing', ms: 60000 });
+  await ask(s, 'Menu', SHOP);
+  let at = s.lines.length;
+  await s.run('ui 1 Close "progress"', /GOT Progress \[false\]/);
+  assert.deepEqual(await sent(s, 'close', at), [1]);
+  await sleep(200);
+  assert.equal(s.lines.slice(at).filter(l => l.includes('GOT Menu')).length, 0);
+  await ask(s, 'Progress', { label: 'Fishing', ms: 60000 });
+  at = s.lines.length;
+  await s.run('ui 1 Close "question"', /GOT Menu/);
+  assert.deepEqual(await sent(s, 'close', at), [2]);
+  await sleep(200);
+  assert.equal(s.lines.slice(at).filter(l => l.includes('GOT Progress')).length, 0);
+}));
+
 test('who leaves has answered no', () => on(async s => {
   await ask(s, 'Menu', SHOP);
   await ask(s, 'Progress', { label: 'Fishing', ms: 60000 });

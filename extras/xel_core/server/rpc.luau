@@ -268,6 +268,7 @@ local function listsChanged()
         set_timeout(0, function()
             telling = false
             Core.syncAll()
+            Core.toGames("items")
         end)
     end
 end

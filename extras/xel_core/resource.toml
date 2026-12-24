@@ -1,4 +1,5 @@
 description = "Lets scripts written for XEL run on Onyx alone. It answers them the way XEL's core would, with Onyx behind it. Not for a server that runs XEL itself. Created by BlckPhantom"
 version = "0.1.0"
 dependencies = ["onyx", "onyx_ui"]
-server_scripts = ["config.luau", "server/main.luau", "server/rpc.luau"]
+server_scripts = ["config.luau", "server/main.luau", "server/rpc.luau", "server/games.luau"]
+client_scripts = ["client.luau"]

@@ -52,6 +52,9 @@ real.register("p_" .. NAME, function(_, args, raw)
         asked += 1
         local out = table.pack(pcall(call, "xel_core", "rpc", as or NAME, "t" .. asked, args[2], table.unpack(json.decode(text), 1, 6)))
         print("RPC", json.encode({ table.unpack(out, 2, out.n) }))
+    elseif args[1] == "emit" then
+        -- `p_xel_core emit onyx:choosing [1]`: an event between scripts.
+        emit(args[2], table.unpack(json.decode(string.match(raw, "^%S+ emit %S+ (.+)$") or "[]"), 1, 6))
     elseif args[1] == "ask" then
         local out = table.pack(pcall(call, args[2], args[3], NAME, ""))
         print("ASKED", json.encode({ out[1], out[2] == nil and "nothing" or out[2] }))

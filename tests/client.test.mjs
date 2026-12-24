@@ -15,11 +15,11 @@ const missing = spawnSync(luau, ['--help']).error ? 'no luau program, see the to
 
 // The last one: the files that its manifest puts before client.luau.
 for (const [name, client, first = []] of [['client_admin', 'onyx_admin'], ['client_cars', 'onyx_cars'], ['client_characters', 'onyx_characters'], ['client_stores', 'onyx_stores'],
-  ['client_ui', 'onyx_ui'], ['client_hud', 'onyx_hud', ['onyx.luau', 'config.luau', 'value.luau']]]) {
+  ['client_ui', 'onyx_ui'], ['client_hud', 'onyx_hud', ['onyx.luau', 'config.luau', 'value.luau']], ['client_xel', '../extras/xel_core']]) {
   test(`${client}/client.luau`, { skip: missing }, () => {
     const dir = mkdtempSync(join(tmpdir(), 'onyxclient-'));
     try {
-      const code = [...first, 'client.luau'].map((f) => `do\n${readFileSync(join(here, `../resources/${client}/${f}`), 'utf8')}\nend`).join('\n');
+      const code = [...first, 'client.luau'].map((f) => `do\n${readFileSync(join(here, '../resources', client, f), 'utf8')}\nend`).join('\n');
       const file = join(dir, 'all.luau');
       writeFileSync(file, readFileSync(join(here, `${name}.luau`), 'utf8').replace('--CLIENT--', () => code));
       const run = spawnSync(luau, [file], { encoding: 'utf8' });
