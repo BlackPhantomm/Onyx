@@ -566,7 +566,8 @@ end)
 that item: it stays on the server. `right` is words at the right of the row, `tone` is `"amber"`
 or `"rose"`, `at` the row it opens on. A `disabled` row can't be chosen. With `back = true`
 Backspace answers `"back"`. With `near = { x, y, z }` the menu closes when they walk more than
-`reach` metres from there: 1 to 50, and 4 if you leave it out.
+`reach` metres from there: 1 to 50, and 4 if you leave it out. `subtitle` stands under the title,
+200 letters at most.
 
 **Form.** 1 to 20 fields. A field's `name` is 1 to 48 letters, and no two fields have the same: if
 not, the whole form is `"bad_value"`. `type` is `"text"`, `"number"`, `"select"` or `"check"`, and text if you

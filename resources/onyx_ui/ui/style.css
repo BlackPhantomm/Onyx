@@ -74,7 +74,7 @@ h2, .sub, .say { display: -webkit-box; -webkit-box-orient: vertical; -webkit-lin
 
 /* ------------------------------------------------------- the menu */
 #menu { left: 210px; top: 130px; width: 520px; max-height: 640px; display: flex; flex-direction: column; }
-#menu .sub { margin-bottom: 0; }
+#menu .sub { margin-bottom: 0; -webkit-line-clamp: 5; }
 #items { position: relative; min-height: 0; margin-top: 16px; overflow: hidden; }
 .it { position: relative; display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 16px; margin-bottom: 5px; background: rgba(5, 14, 16, .82); }
 .it:last-child { margin-bottom: 0; }

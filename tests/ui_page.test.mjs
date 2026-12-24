@@ -279,6 +279,14 @@ test('the task, and clear', () => withPage(async (p) => {
   assert.deepEqual(await p.sent(), []);
 }));
 
+test('a long line under a menu\'s title is shown in whole', () => withPage(async (p) => {
+  const line = Array.from({ length: 40 }, (_, i) => `w${String(i).padStart(3, '0')}`).join(' ') + ' end';
+  assert.equal(line.length, 203);
+  await p.tell({ type: 'menu', title: 'Question 1 of 10', subtitle: line.slice(0, 200), items: [{ label: 'Yes' }, { label: 'No' }] });
+  assert.deepEqual(await p.evaluate(() => { const e = document.querySelector('#menu .sub'); return [e.textContent.length, e.scrollHeight <= e.clientHeight + 1]; }), [200, true]);
+  assert.deepEqual(await spill(p), []);
+}));
+
 for (const [width, height] of [[1600, 900], [1280, 720]]) {
   test(`long words and odd values stay inside at ${width}`, () => withPage(async (p) => {
     const long = 'x'.repeat(150), html = '<b id=bad>hi</b>';

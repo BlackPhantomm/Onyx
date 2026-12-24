@@ -112,7 +112,7 @@ function Screens.menu(source, def, fn)
     end
     return put(asked, source, "menu", {
         title = title,
-        subtitle = words(def.subtitle, 80),
+        subtitle = words(def.subtitle, 200),
         items = items,
         at = math.floor(within(def.at, 1, math.max(#items, 1), 1)),
         back = def.back == true,
