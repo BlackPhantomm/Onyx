@@ -1,18 +1,12 @@
 // The shared screens on a real server: what a script asks for, what the game gets, and
 // which answers count. The page is tests/ui_page.test.mjs, the game side client_ui.luau.
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { root, sleep, withServer } from './harness.mjs';
+import { describe, test } from 'node:test';
+import { sleep, uiProbe, withServer } from './harness.mjs';
 
-// The probe goes in first, so onyx_ui works with its net and player.
-export const probe = to => {
-  copyFileSync(join(root, 'tests/resources/ui_probe.luau'), join(to, 'onyx_ui/probe.luau'));
-  const manifest = join(to, 'onyx_ui/resource.toml');
-  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('server_scripts = [', 'server_scripts = ["probe.luau", '));
-};
-const on = fn => withServer({ change: probe }, async s => { await s.join('Ann'); await fn(s); });
+const on = fn => withServer({ change: uiProbe }, async s => { await s.join('Ann'); await fn(s); });
 const ask = (s, kind, def) => s.run(`ui 1 ${kind} ${JSON.stringify(def)}`, /ASKED (.*)/).then(m => m[1]);
 const act = (s, ...values) => s.run(`act 1 answer ${JSON.stringify(values)}`, /GOT .*/).then(m => m[0]);
 // Sends an answer that must not count.
@@ -20,7 +14,7 @@ const deaf = async (s, ...values) => {
   const from = s.lines.length;
   await s.run(`act 1 answer ${JSON.stringify(values)}`);
   await sleep(300);
-  assert.equal(s.lines.slice(from).find(l => l.startsWith('GOT')), undefined);
+  assert.equal(s.lines.slice(from).find(l => l.includes(' GOT ')), undefined);
 };
 const sent = (s, name, from = 0) => s.line(new RegExp(`SENT ${name} 1 (.*)`), from).then(m => JSON.parse(m[1]));
 

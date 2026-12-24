@@ -373,6 +373,53 @@ if SERVER then
         return ask("GetLogs", count, fn)
     end
 
+    -- Places on the map, such as a counter or a desk. Say what kind there is, and an admin
+    -- puts them down with /place:
+    -- { label, prompt, description, radius, ped, blip, quiet, hidden, jobs, aim, need, next, fields }
+    -- fn(source, place, how) when somebody uses one: how is "use", or "aim" for a gun
+    -- pointed at its person. nil and why: bad_value, taken.
+    local kinds, listening = {}, false
+    function Onyx.RegisterPlace(name, def, fn)
+        local ok, why = call("onyx_ui", "RegisterPlace", name, def, fn)
+        if why == "bad_value" or why == "taken" then
+            return nil, why
+        end
+        kinds[name] = { def, fn }
+        -- onyx_ui started later, or again: it has to hear it once more.
+        if not listening then
+            listening = true
+            on("onyx_ui:ready", function()
+                for kind, what in kinds do
+                    local again, wrong = call("onyx_ui", "RegisterPlace", kind, what[1], what[2])
+                    if not again then
+                        print(`The places called "{kind}" don't work: {wrong}`)
+                    end
+                end
+            end)
+        end
+        return ok, why
+    end
+
+    -- { type, name, x, y, z, heading, sign, data }. The place with its id, or nil and why:
+    -- bad_value, name_taken, loading. It is saved.
+    function Onyx.AddPlace(def)
+        return call("onyx_ui", "AddPlace", def)
+    end
+
+    -- Every place, or those of one kind, the oldest first.
+    function Onyx.GetPlaces(kind)
+        return call("onyx_ui", "GetPlaces", kind) or {}
+    end
+
+    function Onyx.RemovePlace(id)
+        return call("onyx_ui", "RemovePlace", id)
+    end
+
+    -- How its person stands: "hands_up", "cower" or "stand".
+    function Onyx.PosePlace(id, pose)
+        return call("onyx_ui", "PosePlace", id, pose)
+    end
+
     -- For a script that shows the choice of a character, such as onyx_characters.
     -- fn(source) for everybody who has to pick one, maybe more than once. Any
     -- script can send such an event, so look at Onyx.GetChoosing before you act.

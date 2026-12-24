@@ -827,3 +827,19 @@ register_command("ui", function(_, args, raw)
     end)
     print(`ASKED {ok} {why}`)
 end)
+-- `sdk GetPlaces ["shop"]` calls Onyx.GetPlaces("shop") and prints what it gives.
+register_command("sdk", function(_, args, raw)
+    local values = json.decode(string.match(raw, "^sdk %S+ (.+)$") or "[]")
+    -- What only a player has, such as SetJob, is asked of the player with that number.
+    if not Onyx[args[1]] then
+        local who = Onyx.GetPlayer(table.remove(values, 1))
+        return print("RESULT", json.encode({ who[args[1]](who, table.unpack(values)) }))
+    end
+    print("RESULT", json.encode({ Onyx[args[1]](table.unpack(values)) }))
+end)
+-- `placetype shop {"label":"Shop"}` makes a kind of place, and prints who uses one.
+register_command("placetype", function(_, args, raw)
+    print("RESULT", json.encode({ Onyx.RegisterPlace(args[1], json.decode(string.match(raw, "^placetype %S+ (.+)$")), function(source, place, how)
+        print(`USED {args[1]} {source} {how} {json.encode(place)}`)
+    end) }))
+end)
