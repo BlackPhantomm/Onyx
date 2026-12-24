@@ -273,12 +273,15 @@ local function listsChanged()
     end
 end
 
+local MANY = 1000000 -- in one slot: as the inventory has it for its own cash
 methods["registry.item"] = function(_, name, def)
     if type(name) ~= "string" or type(def) ~= "table" then
         return false, "invalid_item"
     end
+    -- With XEL any number of an item goes in one slot, unless its script says stack = false.
+    local stack = def.stack == false and 1 or type(def.stack) == "number" and def.stack or MANY
     local ok, why = call(INVENTORY, "registerItem", name, {
-        label = def.label, weight = def.weight, stack = def.stack, info = def.description, fallback = true,
+        label = def.label, weight = def.weight, stack = stack, info = def.description, fallback = true,
     })
     if not ok then
         return false, why == nil and "no_inventory" or "invalid_item"
