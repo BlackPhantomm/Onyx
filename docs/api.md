@@ -247,6 +247,7 @@ Jobs are in `jobs/`, one file for each section. Grades count from 0.
 | `player:SetJob(name, grade?)` | `SetJob, source, ...` | true |
 | `player:SetDuty(onDuty)` | `SetDuty, source, onDuty` | true |
 | `Onyx.GetJobs()` | `GetJobs` | Every job and its grades |
+| `Onyx.GetCommands()` | `GetCommands` | What players type: `{ money, job, duty, gang }`. `""` is one that is off |
 | `Onyx.GetPlayersByJob(name, onDuty?)` | `GetPlayersByJob` | A list of players |
 | `Onyx.GetJobMembers(name, fn)` | `GetJobMembers, name, fn` | true, then `fn(list)` |
 | `Onyx.GetCharacter(id, fn)` | `GetCharacter, id, fn` | true, then `fn(character)` |
@@ -703,6 +704,54 @@ table of up to 8 KiB. `data.radius`, 0.5 to 50, is how close to stand at this on
 `PosePlace` take a place of any script, and give `nil, "not_found"` for an id that isn't there. A pose isn't saved: after a
 restart everybody stands.
 
+## The job menu
+
+One key, F5, opens a wheel with what a player can do now: the lines of their job at the top,
+the lines for everyone at the bottom. Your script adds lines and hears who picks one. `onyx_ui`
+shows it and looks at everything again on the server when a line is picked. No right is needed.
+
+| SDK, on the server | Call to `onyx_ui` | Gives |
+|---|---|---|
+| `Onyx.RegisterAction(name, def, fn)` | `RegisterAction, name, def, fn` | true |
+| `Onyx.RemoveAction(name)` | `RemoveAction, name` | true, or false when there was none |
+
+```lua
+Onyx.RegisterAction("cuff", {
+    label = "Cuff", description = "Put them in handcuffs.", icon = "cuffs",
+    jobs = { "police" }, grade = 1, target = "player", reach = 3, order = 10,
+}, function(source, target)
+    -- source picked it for target, who stood within reach a moment ago
+end)
+```
+
+| In `def` | |
+|---|---|
+| `label` | What the line says, 60 letters at most |
+| `description` | A sentence under the wheel, 120 letters at most |
+| `icon` | One of the page's drawings (`ICONS` in `onyx_ui/ui/app.js`). Another name is a dot |
+| `jobs`, `sections` | Who sees it: lists of job names, of section names, or both. Up to 20 each |
+| `everyone = true` | Everybody sees it. Not together with `jobs` or `sections`: a line is one or the other |
+| `grade` | The lowest grade that sees it. 0 when left out |
+| `target = "player"` | It is done to somebody. Without it, `fn` gets no target |
+| `reach` | How close that somebody stands: 1 to 15 m, 3 when left out |
+| `order` | Lower comes first. Lines of the same order stay as they were added |
+
+A line of a job waits for duty: off duty it is grey and says how to go on. A line with a target is
+grey while nobody stands within its reach. When one is picked, the server checks the line, the
+character, the job, the grade, the duty and that the chosen player is still within reach (a step and
+a half more is let through, as people move), and only then calls `fn(source, target, name)`. What
+no longer holds is said to the player and `fn` isn't called. Check in `fn` what only your script knows.
+
+A name is 1 to 40 letters, digits, `_`, `.`, `:` or `-`, and it is yours: two scripts with the same
+name are two lines. A script has 40 lines at most, and a name given again replaces the line. A line
+is gone when its script stops. If `onyx_ui` restarts or starts after your script, the SDK adds your
+lines again. Without the SDK, do that on the event `onyx_ui:ready`. It gives `nil, "bad_value"` for a
+`def` that isn't right, and `nil, "too_many"`.
+
+The key is `actions_key` in `onyx_ui/config.luau`. `""` is no key and no menu. Keys in it: 1 to 0,
+Q and W pick a line of the job, Z X C V one for everyone, Tab the next person, Enter does it, Esc
+closes. With more lines than keys, the last key of an arc is More.
+
 ## Reasons
 
 | Reason | |
@@ -713,7 +762,7 @@ restart everybody stands.
 | `bad_value` | JSON can't hold it |
 | `bad_options` | An option that doesn't exist |
 | `too_big` | Over 8 KiB, or 2 KiB of `data` in the log |
-| `too_many` | Over 64 values for a player, or 256 global ones |
+| `too_many` | Over 64 values for a player, 256 global ones, or 40 lines of one script on the job menu |
 | `not_a_number` | `Add` on something else, or with something else |
 | `out_of_range` | `Add` would go past `min` or `max` |
 | `not_allowed` | The owner hasn't allowed your script to change this |

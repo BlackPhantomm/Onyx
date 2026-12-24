@@ -304,3 +304,74 @@ for (const [width, height] of [[1600, 900], [1280, 720]]) {
     assert.deepEqual(await spill(p), []);
   }, { width, height }));
 }
+
+const line = (id, key, label, more) => ({ id, key, label, icon: 'search', ...more });
+const COPS = ['cuff', 'uncuff', 'search', 'fine', 'licences', 'escort', 'release', 'putin', 'takeout', 'ticket', 'impound']
+  .map((n, i) => line(`police/${n}`, '1234567890Q'[i], `Police ${n}`, { target: 'player', description: `About ${n}` }));
+const WHEEL = { type: 'wheel', tab: 'Police', grade: 'Sergeant', duty: true, tone: 'blue', lit: 'police/fine', person: 0,
+  people: [{ name: 'Marta Vega', far: '0.9 m' }, { name: 'Lena Fischer', far: '2.6 m' }],
+  job: [...COPS, line('wheel/more', 'W', 'More', { icon: 'more', more: true })],
+  all: ['Z', 'X', 'C', 'V'].map((k) => line(`all/${k}`, k, `Everyone ${k}`)) };
+// Parts of the wheel that stick out of the window.
+const out = (p) => p.evaluate(() => [...document.querySelectorAll('#w-head, #w-hub, #w-every, #w-detail, #w-foot, #wheel .row, #wheel .wedge')]
+  .filter((e) => { const b = e.getBoundingClientRect(); return b.left < -1 || b.top < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1; }).map((e) => e.id || e.dataset.id));
+
+test('the job wheel', () => withPage(async (p) => {
+  await p.tell(WHEEL);
+  await p.shot('wheel');
+  assert.equal(await p.seen('#wheel'), true);
+  assert.match(await p.text('#w-head'), /^Police\s+Sergeant\s+On duty$/);
+  assert.match(await p.text('#w-hub'), /Police fine\s+Marta Vega\s+0\.9 m away, 1 of 2\s+Tab\s+Next: Lena Fischer\s+2\.6 m away, 2 of 2/);
+  const keys = [...WHEEL.job, ...WHEEL.all].map((a) => a.key).sort();
+  for (const s of ['#wheel .row .k', '#wheel .wedge text']) assert.deepEqual((await p.locator(s).allTextContents()).sort(), keys, s);
+  assert.match(await p.text('#w-foot'), /Tab\s+Next person\s+Enter\s+Pick\s+Esc\s+Close/);
+  assert.equal(await p.text('#w-detail'), 'About fine');
+  assert.deepEqual(await p.evaluate(() => window.WHEEL.problems), []);
+  assert.deepEqual([await spill(p), await out(p)], [[], []]);
+  await p.tell({ ...WHEEL, person: 1 });
+  assert.match(await p.text('#w-hub'), /Lena Fischer[\s\S]+2 of 2[\s\S]+Next: Marta Vega/);
+}));
+
+test('the job wheel off duty', () => withPage(async (p) => {
+  await p.tell({ ...WHEEL, duty: false, how: 'Type /duty to go on duty.', job: COPS.map((a) => ({ ...a, no: 'Go on duty first.' })) });
+  await p.shot('wheel_off');
+  assert.match(await p.text('#w-head'), /Off duty\s+You are off duty\. Type \/duty to go on duty\./);
+  assert.equal(await p.locator('#wheel .wedge.off').count(), COPS.length);
+  assert.equal(await p.locator('#wheel .row.dim').count(), COPS.length);
+  assert.match(await p.text('#w-detail'), /^You are off duty\. Type \/duty to go on duty\.\s+About fine$/);
+  assert.deepEqual(await spill(p), []);
+}));
+
+test('the job wheel with nobody near', () => withPage(async (p) => {
+  await p.tell({ ...WHEEL, people: {}, lit: 'police/cuff', job: [line('police/cuff', '1', 'Handcuff', { target: 'player', reach: 5, icon: 'nonsense', no: 'Nobody is close enough.' })] });
+  assert.match(await p.text('#w-hub'), /Handcuff\s+Nobody near\s+Get within 5 m of someone/);
+  assert.equal(await p.text('#w-detail'), 'Nobody is close enough.');
+  assert.doesNotMatch(await p.text('#w-foot'), /Tab/);
+  assert.deepEqual(await p.evaluate(() => window.WHEEL.wedges.filter((w) => !w.known).map((w) => w.id)), ['police/cuff']);
+}));
+
+test('the job wheel for everyone, and closing it', () => withPage(async (p) => {
+  const only = { type: 'wheel', all: WHEEL.all, job: {} };
+  await p.tell(only);
+  assert.equal(await p.seen('#wheel'), true);
+  assert.equal(await p.seen('#w-head'), false);
+  assert.equal(await p.seen('#w-hub'), false);
+  assert.equal(await p.seen('#w-detail'), false);
+  await p.tell({ type: 'wheel' });
+  assert.equal(await p.seen('#wheel'), false);
+  await p.tell(only, { type: 'clear' });
+  assert.equal(await p.seen('#wheel'), false);
+}));
+
+test('the job wheel shows markup as words', () => withPage(async (p) => {
+  const bad = '<img src=x onerror=alert(1)>';
+  await p.tell({ ...WHEEL, tab: bad, grade: bad, how: bad, duty: false, lit: 'a', people: [{ name: bad, far: bad }, { name: bad }],
+    job: [line('a', bad, bad, { target: 'player', description: bad, no: bad, icon: bad })] });
+  assert.equal(await p.locator('#wheel img').count(), 0);
+  for (const s of ['#w-head h2', '#w-hub .lock b', '#wheel .row.on .t b', '#w-detail span']) assert.equal(await p.locator(s).textContent(), bad, s);
+}));
+
+test('the job wheel fits a small window', () => withPage(async (p) => {
+  await p.tell(WHEEL);
+  assert.deepEqual([await spill(p), await out(p)], [[], []]);
+}, { width: 1280, height: 720 }));

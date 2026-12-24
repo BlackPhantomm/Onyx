@@ -273,6 +273,10 @@ if SERVER then
         return ask("GetJobs") or {}
     end
 
+    function Onyx.GetCommands()
+        return ask("GetCommands") or {}
+    end
+
     function Onyx.GetPlayersByJob(name, onDuty)
         local list = ask("GetPlayersByJob", name, onDuty) or {}
         for _, snapshot in list do
@@ -465,6 +469,38 @@ if SERVER then
 
     function Onyx.RemovePlace(id)
         return call("onyx_ui", "RemovePlace", id)
+    end
+
+    -- A line on the job menu, the one key that shows what a job can do:
+    -- { label, description, icon, jobs or sections or everyone = true, grade, target, reach, order }
+    -- target = "player": done to somebody within `reach` metres (3). fn(source, target, name)
+    -- when somebody picks it: Onyx looked at the job, the grade, the duty and the distance.
+    -- nil and why: bad_value, too_many.
+    local lines, hearing = {}, false
+    function Onyx.RegisterAction(name, def, fn)
+        local ok, why = call("onyx_ui", "RegisterAction", name, def, fn)
+        if why == "bad_value" or why == "too_many" then
+            return nil, why
+        end
+        lines[name] = { def, fn }
+        -- onyx_ui started later, or again: it has to hear it once more.
+        if not hearing then
+            hearing = true
+            on("onyx_ui:ready", function()
+                for line, what in lines do
+                    local again, wrong = call("onyx_ui", "RegisterAction", line, what[1], what[2])
+                    if not again then
+                        print(`The action called "{line}" doesn't work: {wrong}`)
+                    end
+                end
+            end)
+        end
+        return ok, why
+    end
+
+    function Onyx.RemoveAction(name)
+        lines[name] = nil
+        return call("onyx_ui", "RemoveAction", name)
     end
 
     -- How its person stands: "hands_up", "cower" or "stand".

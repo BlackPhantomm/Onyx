@@ -10,7 +10,10 @@ invoking = function() return caller end
 input = { overlay_busy = function() return overlay or caught end, pad_pressed = function() return false end,
     pressed = function(k) assert(k == string.lower(k)) return k == down end,
     down = function(k) return k == down or k == held end,
+    has_key = function(k) return k ~= "nokey" end,
     capture = function(o, opts) assert(opts == nil) caught = o end }
+local said = {}
+print = function(...) table.insert(said, table.concat({ ... }, " ")) end
 ui = { notify = function(t) table.insert(told, t) end }
 local here = { x = 0, y = 0, z = 0 }
 me = function() return { id = 7, name = "Dana" } end
@@ -161,6 +164,69 @@ was = stood heard[E .. "places"]({ place(4, 500, { ped = "cbbe9e407f67d2cc" }), 
 heard[E .. "places"]({ place(4, 500, { ped = "cbbe9e407f67d2cc", pose = "hands_up" }), place(5, 520, { label = "Stand" }) }, true) tick(70)
 assert(stood == was and acts[1] == "hands_up" and signs[5].text == "Stand" and size(signs) == 2)
 heard[E .. "places"]({ place(4, 501, { ped = "cbbe9e407f67d2cc" }) }, true) tick(70.5) assert(stood ~= was and stood[1].x == 501 and size(signs) == 1 and size(rings) == 0)
+
+-- The job menu. Its key asks the server, once a second, and not while something else is open.
+local function lw() for i = #shown, 1, -1 do if shown[i].type == "wheel" then return shown[i] end end return nil end
+local function wsent(event) local m = sent[#sent] return m[1] == E .. event and m end
+local function act(key, more) local a = { key = "s/" .. key, label = "Do " .. key } for k, v in more or {} do a[k] = v end return a end
+local function ids(list) local t = {} for i, r in list do t[i] = r.key .. "=" .. r.id end return table.concat(t, " ") end
+n = #sent tick(80, "f5") assert(#sent == n + 1 and wsent("wheel") and not caught) tick(80.5, "f5") assert(#sent == n + 1, "too soon")
+ask("menu", 40, shop) tick(82, "f5") assert(#sent == n + 1, "a menu is open") tick(82.1, "escape") n = #sent
+local police = { id = 5, tab = "Police", grade = "Officer", duty = true, tone = "blue",
+    people = { { source = 2, name = "Bob", far = 2.04 }, { source = 3, name = "Cid", far = 8 } },
+    actions = { act("cuff", { job = true, target = "player", reach = 3, no = "Nobody is close enough." }), act("fine", { job = true, target = "player", reach = 10, description = "Write a fine." }),
+        act("radio", { job = true }), act("wave", {}), act("carry", { target = "player", reach = 3 }) } }
+police.actions[1].no = nil
+heard[E .. "wheel"](police)
+-- The first line is lit, the job's lines on the number keys and the rest on Z X C V.
+local w = lw()
+assert(caught and not focus and w.type == "wheel" and w.tab == "Police" and w.grade == "Officer" and w.duty == true and w.tone == "blue")
+assert(ids(w.job) == "1=s/cuff 2=s/fine 3=s/radio" and ids(w.all) == "Z=s/wave X=s/carry" and w.lit == "s/cuff")
+assert(#w.people == 1 and w.people[1].name == "Bob" and w.people[1].far == "2.0 m" and w.person == 0, "only who the lit line reaches")
+assert(w.job[2].description == "Write a fine." and w.job[2].reach == 10 and w.job[1].target == "player")
+-- A key lights its line. Tab is the next person, where the line reaches more than one.
+tick(83, "tab") assert(lw() == w, "one person in reach")
+tick(83.1, "2") w = lw() assert(w.lit == "s/fine" and #w.people == 2 and w.person == 0)
+tick(83.2, "tab") assert(lw().person == 1) tick(83.3, "tab") assert(lw().person == 0) tick(83.4, "tab")
+n = #sent tick(83.5, "enter") local m = wsent("pick") assert(#sent == n + 1 and m[2] == 5 and m[3] == "s/fine" and m[4] == 3 and not caught and lw().job == nil)
+n = #sent tick(83.6, "enter") tick(83.7, "1") assert(#sent == n, "keys after closing")
+-- A line for nobody: no person goes with it. The key that opened it closes it, and so does Esc.
+heard[E .. "wheel"](police) tick(84, "z") assert(lw().lit == "s/wave" and #lw().people == 0)
+n = #sent tick(84.1, "enter") m = wsent("pick") assert(#sent == n + 1 and m[3] == "s/wave" and m.n == 4 and m[4] == nil)
+heard[E .. "wheel"](police) n = #sent tick(84.2, "f5") assert(not caught and #sent == n and lw().job == nil)
+heard[E .. "wheel"](police) tick(84.3, "escape") assert(not caught and #sent == n)
+-- What can't be done now isn't picked, and what can be done is lit first.
+local off = { id = 6, tab = "Police", duty = false, how = "Type /duty to go on duty.", tone = "blue", people = {},
+    actions = { act("cuff", { job = true, target = "player", reach = 3, no = "Go on duty first." }), act("carry", { target = "player", reach = 3, no = "Nobody is close enough." }), act("wave", {}) } }
+heard[E .. "wheel"](off) w = lw() assert(w.lit == "s/wave" and w.duty == false and w.how == "Type /duty to go on duty." and w.job[1].no == "Go on duty first.")
+n = #sent tick(85, "1") assert(lw().lit == "s/cuff") tick(85.1, "enter") assert(#sent == n and caught, "off duty")
+tick(85.2, "z") tick(85.3, "enter") assert(#sent == n and caught, "nobody near") tick(85.4, "escape")
+-- More lines than keys: the last key is More, and round it goes.
+local many = { id = 7, people = {}, actions = {} }
+for i = 1, 14 do table.insert(many.actions, act("j" .. i, { job = true })) end
+for i = 1, 5 do table.insert(many.actions, act("a" .. i, {})) end
+heard[E .. "wheel"](many) w = lw()
+assert(#w.job == 12 and w.job[11].id == "s/j11" and w.job[12].more and w.job[12].key == "W" and w.job[12].label == "More" and #w.all == 4 and w.all[4].key == "V" and w.all[4].more)
+tick(86, "w") w = lw() assert(ids(w.job) == "1=s/j12 2=s/j13 3=s/j14 W=more:1234567890qw" and w.lit == "s/j12" and #w.all == 4)
+tick(86.1, "v") w = lw() assert(ids(w.all) == "Z=s/a4 X=s/a5 V=more:zxcv" and w.lit == "s/a4" and #w.job == 4)
+tick(86.2, "c") assert(lw() == w, "no line on that key now")
+tick(86.3, "w") assert(lw().job[1].id == "s/j1" and lw().lit == "s/j1")
+n = #sent tick(86.4, "x") tick(86.5, "enter") m = wsent("pick") assert(#sent == n + 1 and m[2] == 7 and m[3] == "s/a5")
+-- A menu or a form comes over it. Nonsense, or an answer while something is open, is nothing.
+heard[E .. "wheel"](police) ask("menu", 41, shop) assert(last().type == "menu" and last().title == "Shop" and caught)
+n = count("wheel") heard[E .. "wheel"](police) assert(count("wheel") == n) tick(87, "escape")
+for _, bad in { 5, { id = "x", actions = {} }, { id = 1 }, { id = 1, actions = {} }, { id = 1, actions = { 5, { key = 1, label = "x" }, { key = "x" } } } } do
+    heard[E .. "wheel"](bad) assert(count("wheel") == n and not caught)
+end
+-- The page came again: it hears the menu. Stopping lets go of it.
+heard[E .. "wheel"](police) n = count("wheel") hooks.nui_ready(true) assert(count("wheel") == n + 1 and lw().lit == "s/cuff")
+hooks.resource_stopping() assert(not caught and last().type == "clear") hooks.resource_started()
+-- A key that isn't one is said once, and then there is no menu. "" is no key too.
+assert(#said == 0) Config.actions_key = "NoKey" hooks.resource_started()
+assert(#said == 1 and string.find(said[1], 'there is no key "NoKey"', 1, true))
+n = #sent tick(95, "nokey") tick(96.5, "f5") assert(#sent == n)
+Config.actions_key = "" hooks.resource_started() n = #sent tick(98, "") tick(99.5, "f5") assert(#sent == n and #said == 1)
+Config.actions_key = "F5" hooks.resource_started() n = #sent tick(101, "f5") assert(#sent == n + 1 and wsent("wheel"))
 
 -- The page came again: it hears what is open. Stopping lets go of everything.
 ask("menu", 18, shop) n = count("menu") hooks.nui_ready(true) assert(count("menu") == n + 1 and last().title == "Shop")

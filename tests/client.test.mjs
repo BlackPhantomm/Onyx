@@ -15,7 +15,7 @@ const missing = spawnSync(luau, ['--help']).error ? 'no luau program, see the to
 
 // The last one: the files that its manifest puts before client.luau.
 for (const [name, client, first = []] of [['client_admin', 'onyx_admin'], ['client_cars', 'onyx_cars'], ['client_characters', 'onyx_characters'], ['client_stores', 'onyx_stores'],
-  ['client_ui', 'onyx_ui'], ['client_hud', 'onyx_hud', ['onyx.luau', 'config.luau', 'value.luau']], ['client_xel', '../extras/xel_core']]) {
+  ['client_ui', 'onyx_ui', ['config.luau']], ['client_hud', 'onyx_hud', ['onyx.luau', 'config.luau', 'value.luau']], ['client_xel', '../extras/xel_core']]) {
   test(`${client}/client.luau`, { skip: missing }, () => {
     const dir = mkdtempSync(join(tmpdir(), 'onyxclient-'));
     try {

@@ -7,7 +7,14 @@ local PROMPT_LEASE, TASK_LEASE = 1, 3
 -- An arrow held down goes on after the first, then again every so often.
 local FIRST, AGAIN = 0.45, 0.08
 
+-- The job menu: its lines' keys, the first row of the keyboard for the job's and four of
+-- the last for everyone's. When they don't all fit, the last key of an arc is More.
+local JOB_KEYS, ALL_KEYS = "1234567890qw", "zxcv"
+local WHEEL_EVERY = 1
+
 local menu, form, bar -- what the server asked, each { id, ... }
+local wheel -- the job menu: { id, data, job, all, jobAt, allAt, lit, person, caps }
+local wheelKey, wheelAt = "", -WHEEL_EVERY
 local prompt, task -- what a script here shows: { by, text, till, pressed } and { by, sheet, till }
 local line -- the prompt on the page now
 local lostFocus, checkAt = nil, 0
@@ -73,6 +80,153 @@ local function choose(value)
     answer(id, value)
 end
 
+-- ---------------------------------------------------------------- the job menu
+
+-- The lines of one arc that fit now, each with the key it is on.
+local function arc(list, keys, at, caps)
+    local most, shown = #keys, {}
+    local first, per = 0, #list
+    if #list > most then
+        per = most - 1
+        first = (at % math.ceil(#list / per)) * per
+    end
+    for i = first + 1, math.min(first + per, #list) do
+        local a = list[i]
+        local cap = string.sub(keys, i - first, i - first)
+        caps[cap] = a
+        table.insert(shown, {
+            id = a.key, key = string.upper(cap), label = a.label, description = a.description,
+            icon = a.icon, target = a.target, reach = a.reach, no = a.no,
+        })
+    end
+    if #list > most then
+        local cap = string.sub(keys, most, most)
+        caps[cap] = { more = keys }
+        table.insert(shown, { id = "more:" .. keys, key = string.upper(cap), label = "More", icon = "more", more = true })
+    end
+    return shown
+end
+
+local function lit()
+    for _, a in wheel.caps do
+        if a.key == wheel.lit then
+            return a
+        end
+    end
+    return nil
+end
+
+-- Those the lit line can be done to, the nearest first.
+local function inReach()
+    local a, list = lit(), {}
+    if a and a.target then
+        for _, one in wheel.data.people do
+            if type(one) == "table" and (tonumber(one.far) or math.huge) <= (tonumber(a.reach) or 0) then
+                table.insert(list, one)
+            end
+        end
+    end
+    return list
+end
+
+local function lay()
+    wheel.caps = {}
+    return arc(wheel.job, JOB_KEYS, wheel.jobAt, wheel.caps), arc(wheel.all, ALL_KEYS, wheel.allAt, wheel.caps)
+end
+
+local function showWheel()
+    local d = wheel.data
+    local job, all = lay()
+    local people = {}
+    for i, one in inReach() do
+        people[i] = { name = one.name, far = string.format("%.1f m", one.far) }
+    end
+    wheel.person = math.clamp(wheel.person, 1, math.max(#people, 1))
+    page({
+        type = "wheel", tab = d.tab, grade = d.grade, duty = d.duty, tone = d.tone, how = d.how,
+        people = people, person = wheel.person - 1, job = job, all = all, lit = lit() and wheel.lit or nil,
+    })
+end
+
+local function closeWheel()
+    wheel = nil
+    input.capture(false)
+    page({ type = "wheel" })
+end
+
+-- What can be done comes first, so that Enter does something from the start.
+local function firstLine(...)
+    local blocked
+    for _, list in { ... } do
+        for _, a in list do
+            if not a.no then
+                return a.key
+            end
+            blocked = blocked or a.key
+        end
+    end
+    return blocked
+end
+
+net.on(E .. "wheel", function(data)
+    if type(data) ~= "table" or type(data.id) ~= "number" or type(data.actions) ~= "table" or menu or form then
+        return
+    end
+    local job, all = {}, {}
+    for _, a in data.actions do
+        if type(a) == "table" and type(a.key) == "string" and type(a.label) == "string" then
+            table.insert(a.job and job or all, a)
+        end
+    end
+    if #job + #all == 0 then
+        return
+    end
+    data.people = type(data.people) == "table" and data.people or {}
+    wheel = { id = data.id, data = data, job = job, all = all, jobAt = 0, allAt = 0, person = 1, caps = {} }
+    wheel.lit = firstLine(job, all)
+    input.capture(true)
+    showWheel()
+end)
+
+local function wheelKeys()
+    if input.pressed("escape") or input.pad_pressed("b") or wheelKey ~= "" and input.pressed(wheelKey) then
+        return closeWheel()
+    elseif input.pressed("enter") or input.pad_pressed("a") then
+        local a = lit()
+        local who = inReach()[wheel.person]
+        -- The page says why not. The server looks again at all of it.
+        if a and not a.no and (who or not a.target) then
+            net.emit(E .. "pick", wheel.id, a.key, who and who.source or nil)
+            closeWheel()
+        end
+        return
+    elseif input.pressed("tab") then
+        local many = #inReach()
+        if many > 1 then
+            wheel.person = wheel.person % many + 1
+            showWheel()
+        end
+        return
+    end
+    for cap, a in wheel.caps do
+        if input.pressed(cap) then
+            if a.more == JOB_KEYS then
+                wheel.jobAt += 1
+            elseif a.more then
+                wheel.allAt += 1
+            else
+                wheel.lit, wheel.person = a.key, 1
+                return showWheel()
+            end
+            -- The next lines of that arc: the first of them is lit.
+            local first = string.sub(a.more, 1, 1)
+            lay()
+            wheel.lit, wheel.person = wheel.caps[first] and wheel.caps[first].key, 1
+            return showWheel()
+        end
+    end
+end
+
 -- ---------------------------------------------------------------- from the server
 
 net.on(E .. "ask", function(kind, id, def)
@@ -86,6 +240,9 @@ net.on(E .. "ask", function(kind, id, def)
         return
     end
     -- One question at a time. The server knows the older one is over.
+    if wheel then
+        closeWheel()
+    end
     if menu then
         closeMenu()
     end
@@ -144,6 +301,9 @@ on("nui_ready", function(again)
         return
     end
     line = nil
+    if wheel then
+        showWheel()
+    end
     if menu then
         showMenu()
     end
@@ -468,6 +628,12 @@ net.on(E .. "go", function(x, y, z)
 end)
 
 on("resource_started", function()
+    local key = type(Config) == "table" and Config.actions_key or ""
+    wheelKey = type(key) == "string" and string.lower(key) or ""
+    if wheelKey ~= "" and not input.has_key(wheelKey) then
+        print(`onyx_ui/config.luau: there is no key "{key}"`)
+        wheelKey = ""
+    end
     net.emit(E .. "hello")
 end)
 
@@ -504,7 +670,13 @@ on("tick", function()
             answer(id)
         end
     end
-    local free = not menu and not form and not input.overlay_busy() and not IsNuiFocused()
+    local free = not menu and not form and not wheel and not input.overlay_busy() and not IsNuiFocused()
+    if wheel then
+        wheelKeys()
+    elseif wheelKey ~= "" and free and not bar and now() - wheelAt > WHEEL_EVERY and input.pressed(wheelKey) then
+        wheelAt = now()
+        net.emit(E .. "wheel")
+    end
     if bar then
         if now() >= bar.till then
             closeBar()
@@ -541,9 +713,10 @@ on("tick", function()
 end)
 
 on("resource_stopping", function()
-    if menu then
+    if menu or wheel then
         input.capture(false)
     end
+    wheel = nil
     if form then
         SetNuiFocus(false, false)
     end

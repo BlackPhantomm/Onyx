@@ -1,3 +1,10 @@
 register_command("two", function(_, args)
     print("TWO", json.encode({ call("onyx_ui", "RegisterPlace", args[1], { label = "Second", by = args[2] }, function() end) }))
 end)
+-- `twoact cuff {"label":"Cuff","jobs":["police"]}`: a line on the job menu, and who picks it.
+register_command("twoact", function(_, args, raw)
+    local def = json.decode(string.match(raw, "^twoact %S+ (.+)$"))
+    print("TWO", json.encode({ call("onyx_ui", "RegisterAction", args[1], def, function(source, target, name, by)
+        print(`DID two {name} {source} {target} {by}`)
+    end) }))
+end)

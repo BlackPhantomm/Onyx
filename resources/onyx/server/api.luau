@@ -191,6 +191,10 @@ Api.HasJob = withPlayer(Jobs.has)
 Api.SetJob = guarded("jobs", 2, Jobs.set)
 Api.SetDuty = guarded("jobs", 1, Jobs.setDuty)
 Api.GetJobs = Jobs.list
+-- What players type for money, job, duty and gang (config/settings.luau). "" is one that is off.
+Api.GetCommands = function()
+    return table.clone(Config.commands or {})
+end
 Api.GetPlayersByJob = Jobs.players
 -- Those who are away too, by the id of the character (of the player on a server without
 -- characters). `fn` hears the answer a moment later.
