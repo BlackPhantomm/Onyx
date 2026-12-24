@@ -34,4 +34,4 @@ Radar: if things sit where they should on it, aiming, repair, flip and sit in (t
 - One car resource with sections. QBCore, then Qbox, ESX only if asked. Pages: map-table look, 1600x900 scaled, teal #2ee6c8, amber #ffb547, rose #ff5d7d.
 
 ## Chunks, in order
-7. XEL: scripts written once work on both. 8. QBCore scripts, then Qbox. 9. Settings panel in the game, 10. starter script, docs, release
+7. XEL: scripts written once work on both. Design: docs/xel.md, not built yet. 8. QBCore scripts, then Qbox. 9. Settings panel in the game, 10. starter script, docs, release
