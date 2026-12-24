@@ -259,7 +259,230 @@ local function near(at, reach)
     return x * x + y * y + z * z <= reach * reach
 end
 
+-- ---------------------------------------------------------------- places
+
+-- How often the game looks where the player is, and how far away things show, in metres.
+local LOOK_EVERY = 0.25
+local SIGN_FAR, RING_FAR = 60, 60
+-- People come within the first and go past the second, so nobody flickers at the edge.
+local PEOPLE_IN, PEOPLE_OUT = 110, 140
+-- Nobody is made on top of the player.
+local STEP_ASIDE = 1.5
+local USE_EVERY, AIM_EVERY = 0.75, 0.6
+local SIGNS, RINGS, PEOPLE, MARKS = 16, 8, 16, 100
+local POSES = { hands_up = true, cower = true, stand = true }
+
+local places = {} -- what the server listed, by id
+local signs, rings = {}, {} -- up now: id -> the place it was put up for
+local standing, crowd, doing = {}, "", {} -- the people up now: index -> place id; who they are; what each does
+local spot -- the place whose key shows
+local lookAt, usedAt, aimedAt = 0, -1, -1
+local marksDue, marksAt = false, nil
+
+local function where()
+    local mine = me()
+    local found = mine and player(mine.id)
+    return found and found.pos or nil
+end
+
+local function metres(a, b)
+    local x, y, z = a.x - b.x, a.y - b.y, a.z - b.z
+    return math.sqrt(x * x + y * y + z * z)
+end
+
+-- The nearest of a list of { place, far }, nearest first.
+local function nearest(list, most)
+    table.sort(list, function(a, b)
+        return a.far < b.far
+    end)
+    local found = {}
+    for i = 1, math.min(#list, most) do
+        found[i] = list[i].place
+    end
+    return found
+end
+
+-- Takes down what is no longer wanted and puts up what is new or listed anew.
+local function keep(up, wanted, set, clear, make)
+    local now = {}
+    for _, place in wanted do
+        now[place.id] = place
+    end
+    for id in table.clone(up) do
+        if not now[id] then
+            up[id] = nil
+            clear(id)
+        end
+    end
+    for id, place in now do
+        if up[id] ~= place then
+            up[id] = place
+            set(id, make(place))
+        end
+    end
+end
+
+local function sign(place)
+    return {
+        x = place.x, y = place.y, z = place.z, height = 2.4, range = 40, size = 1.2,
+        text = string.sub(place.label, 1, 64), colour = { 46, 230, 200 },
+    }
+end
+
+local function ring(place)
+    return {
+        x = place.x, y = place.y, z = place.z, kind = "cylinder", colour = "green",
+        scale = math.clamp(place.radius or 2, 1, 5),
+    }
+end
+
+local function mark(here)
+    local list = {}
+    for _, place in places do
+        if place.blip then
+            table.insert(list, { place = place, far = metres(here, place) })
+        end
+    end
+    local marks = {}
+    for i, place in nearest(list, MARKS) do
+        marks[i] = { x = place.x, y = place.y, z = place.z, kind = "place", label = string.sub(place.label, 1, 32), colour = "teal" }
+    end
+    map.marks(marks)
+    -- With more than fit, which ones show depends on where the player is.
+    marksDue, marksAt = false, #list > MARKS and here or nil
+end
+
+-- The people at the places near here. They are made anew only when they are others, or
+-- stand elsewhere: making them again would have them blink.
+local function people(here)
+    local up = {}
+    for _, id in standing do
+        up[id] = true
+    end
+    local list = {}
+    for id, place in places do
+        local far = place.ped and metres(here, place)
+        if far and far <= (up[id] and PEOPLE_OUT or PEOPLE_IN) and (up[id] or far > STEP_ASIDE) then
+            table.insert(list, { place = place, far = far })
+        end
+    end
+    local ids, who = {}, {}
+    for i, place in nearest(list, PEOPLE) do
+        ids[i] = place.id
+    end
+    table.sort(ids)
+    for i, id in ids do
+        local place = places[id]
+        who[i] = string.format("%d %s %.2f %.2f %.2f %.0f", id, place.ped, place.x, place.y, place.z, place.heading or 0)
+    end
+    who = table.concat(who, ",")
+    if who ~= crowd then
+        crowd, standing, doing = who, ids, {}
+        if #ids == 0 then
+            return peds.clear()
+        end
+        local made = {}
+        for i, id in ids do
+            local place = places[id]
+            made[i] = { x = place.x, y = place.y, z = place.z, heading = place.heading or 0, model = place.ped }
+        end
+        peds.place(made)
+    end
+    for i, id in ids do
+        local pose = places[id].pose or "stand"
+        if (doing[i] or "stand") ~= pose then
+            doing[i] = pose
+            peds.act(i, pose)
+        end
+    end
+end
+
+local function look()
+    local here = where()
+    if not here then
+        return
+    end
+    if marksDue or (marksAt and metres(here, marksAt) > 100) then
+        mark(here)
+    end
+    local signsNear, ringsNear, at, atFar = {}, {}, nil, nil
+    for _, place in places do
+        if not place.quiet then
+            local far = metres(here, place)
+            if far <= SIGN_FAR and place.label ~= "" then
+                table.insert(signsNear, { place = place, far = far })
+            end
+            if far <= RING_FAR and not place.ped then
+                table.insert(ringsNear, { place = place, far = far })
+            end
+            if far <= (place.radius or 2) and (not atFar or far < atFar) then
+                at, atFar = place, far
+            end
+        end
+    end
+    spot = at
+    keep(signs, nearest(signsNear, SIGNS), label.set, label.clear, sign)
+    keep(rings, nearest(ringsNear, RINGS), marker.set, marker.clear, ring)
+    people(here)
+end
+
+net.on(E .. "places", function(part, first)
+    if type(part) ~= "table" then
+        return
+    end
+    if first then
+        places = {}
+    end
+    for _, place in part do
+        if type(place) == "table" and type(place.id) == "number" and type(place.label) == "string"
+            and type(place.x) == "number" and type(place.y) == "number" and type(place.z) == "number" then
+            place.radius = tonumber(place.radius)
+            place.heading = tonumber(place.heading)
+            place.prompt = type(place.prompt) == "string" and string.sub(place.prompt, 1, 200) or place.label
+            place.ped = type(place.ped) == "string" and #place.ped == 16 and place.ped or nil
+            place.pose = POSES[place.pose] and place.pose or nil
+            places[place.id] = place
+        end
+    end
+    spot, lookAt, marksDue = nil, 0, true
+end)
+
+net.on(E .. "pose", function(id, pose)
+    local place = places[id]
+    if not place or not POSES[pose] then
+        return
+    end
+    place.pose = pose
+    for i, there in standing do
+        if there == id then
+            doing[i] = pose
+            peds.act(i, pose)
+        end
+    end
+end)
+
+net.on(E .. "go", function(x, y, z)
+    if type(x) == "number" and type(y) == "number" and type(z) == "number" then
+        teleport.to(x, y, z)
+    end
+end)
+
+on("resource_started", function()
+    net.emit(E .. "hello")
+end)
+
 on("tick", function()
+    if now() >= lookAt then
+        lookAt = now() + LOOK_EVERY
+        look()
+    end
+    if #standing > 0 and now() >= aimedAt + AIM_EVERY then
+        local place = places[standing[peds.aimed() or 0]]
+        if place and place.aim then
+            aimedAt = now()
+            net.emit(E .. "aim", place.id)
+        end
+    end
     if menu then
         menuKeys()
     end
@@ -298,13 +521,22 @@ on("tick", function()
         task = nil
         showTask()
     end
-    local text = free and prompt and prompt.text or nil
-    if text ~= line then
-        line = text
-        page({ type = "prompt", key = string.upper(PROMPT_KEY), line = text })
+    -- What a script asks for comes before the place you stand at.
+    local at = free and not prompt and spot or nil
+    local text = free and (prompt and prompt.text or at and at.prompt) or nil
+    local title = at and at.label or nil
+    local words = text and (title or "") .. "\n" .. text or nil
+    if words ~= line then
+        line = words
+        page({ type = "prompt", key = string.upper(PROMPT_KEY), title = title, line = text })
     end
     if text and not bar and input.pressed(PROMPT_KEY) then
-        prompt.pressed = true
+        if prompt then
+            prompt.pressed = true
+        elseif now() >= usedAt + USE_EVERY then
+            usedAt = now()
+            net.emit(E .. "use", at.id)
+        end
     end
 end)
 
@@ -316,5 +548,11 @@ on("resource_stopping", function()
         SetNuiFocus(false, false)
     end
     menu, form, bar, prompt, task = nil, nil, nil, nil, nil
+    places = {}
+    keep(signs, {}, label.set, label.clear, sign)
+    keep(rings, {}, marker.set, marker.clear, ring)
+    map.marks(nil)
+    peds.clear()
+    standing, crowd, doing, spot = {}, "", {}, nil
     page({ type = "clear" })
 end)

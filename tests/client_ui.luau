@@ -20,6 +20,19 @@ SetNuiFocus = function(k, c) assert(k == c) if k and not mouse then return false
 SetNuiFocusKeepInput = function() return true end
 IsNuiFocused = function() return focus end
 RegisterNUICallback = function(n, f) pages[n] = f end
+-- The map, the signs, the rings on the ground and the people who stand at a place.
+local marks, signs, rings, stood, acts, aim, went = nil, {}, {}, nil, {}, nil, nil
+local function shelf(up, most, check)
+    return { set = function(id, o) check(o) up[id] = o local c = 0 for _ in up do c += 1 end assert(c <= most) end,
+        clear = function(id) assert(up[id], "took down what isn't there") up[id] = nil end }
+end
+map = { marks = function(l) assert(l == nil or #l <= 100) marks = l end }
+label = shelf(signs, 32, function(o) assert(#o.text >= 1 and #o.text <= 64 and o.range <= 50 and o.size >= 0.75 and o.size <= 1.5 and #o.colour == 3) end)
+marker = shelf(rings, 16, function(o) assert(o.kind == "cylinder" and o.colour == "green" and o.scale <= 10) end)
+peds = { place = function(l) assert(#l >= 1 and #l <= 16) for _, p in l do assert(#p.model == 16 and p.x and p.y and p.z and p.heading) end stood, acts = l, {} end,
+    act = function(i, a) assert(stood and stood[i], "nobody of that number") acts[i] = a return true end,
+    aimed = function() return aim end, clear = function() stood, acts = nil, {} end }
+teleport = { to = function(x, y, z) went = { x, y, z } end }
 
 --CLIENT--
 
@@ -102,6 +115,54 @@ n = count("task") task({ title = "Robbery", text = "Take it", done = 1, count = 
 tick(54) assert(last().title ~= nil or count("task") == n) tick(56) assert(count("task") == n + 1 and last().title == nil, "three seconds")
 task({ title = "Robbery" }) task(false) assert(last().type == "task" and last().title == nil)
 
+-- Places. The game says it is here, and keeps what the server lists, part by part.
+local function size(t) local c = 0 for _ in t do c += 1 end return c end
+local function place(id, x, more)
+    local p = { id = id, label = "Shop " .. id, prompt = "Look at the shelves", x = x, y = 0, z = 0, heading = 90, radius = 2, blip = "place" }
+    for k, v in more or {} do p[k] = v end
+    return p
+end
+local function use() local m = sent[#sent] return m[1] == E .. "use" and m[2] or m[1] == E .. "aim" and -m[2] or nil end
+hooks.resource_started() assert(sent[#sent][1] == E .. "hello" and stood == nil and marks == nil)
+local desk = place(3, 60, { quiet = true, ped = "00000000000000aa", aim = true }) desk.blip = nil
+heard[E .. "places"]({ place(1, 10, { ped = "cbbe9e407f67d2cc" }), place(2, 30) }, true) heard[E .. "places"]({ desk })
+here = { x = 0, y = 0, z = 0 } tick(60)
+-- On the map those with a mark; a sign over those you can use; a ring where nobody stands.
+assert(#marks == 2 and marks[1].label == "Shop 1" and marks[1].kind == "place" and marks[2].x == 30)
+assert(size(signs) == 2 and signs[1].text == "Shop 1" and signs[2].x == 30 and signs[3] == nil)
+assert(size(rings) == 1 and rings[2].x == 30)
+assert(#stood == 2 and stood[1].model == "cbbe9e407f67d2cc" and stood[1].x == 10 and stood[1].heading == 90 and stood[2].x == 60)
+local was = stood tick(60.3) assert(stood == was, "the same people aren't made again") assert(last().line == nil)
+-- Stand there: its name and what the key does. The key tells the server, not twice in a row.
+here = { x = 9, y = 0, z = 0 } tick(60.6) assert(last().type == "prompt" and last().title == "Shop 1" and last().line == "Look at the shelves" and last().key == "E")
+tick(60.7, "e") assert(use() == 1) n = #sent tick(60.8, "e") assert(#sent == n, "too soon") tick(61.6, "e") assert(#sent == n + 1 and use() == 1)
+-- What a script asks for by the same key comes first.
+n = #sent caller = "xel_a" prompt("Mine") tick(61.9, "e") assert(last().line == "Mine" and last().title == nil and #sent == n and prompt("Mine") == true)
+prompt(false) tick(62.2) assert(last().title == "Shop 1")
+ask("menu", 30, shop) tick(62.5) assert(last().type == "prompt" and last().line == nil) n = #sent tick(62.6, "escape") tick(62.9) assert(last().title == "Shop 1")
+-- A quiet place has no key. A gun pointed at whoever stands there is told, where the place wants to hear it.
+here = { x = 60, y = 0, z = 0 } n = #sent tick(63.2) tick(63.3, "e") assert(last().line == nil and #sent == n and size(signs) <= 2 and signs[3] == nil)
+aim = 2 tick(63.6) assert(use() == -3) n = #sent tick(63.9) assert(#sent == n, "too soon") tick(64.5) assert(#sent == n + 1)
+aim = 1 n = #sent tick(65.5) assert(#sent == n, "that place didn't ask") aim = nil
+-- What they do: told now, and kept for whoever is made again.
+heard[E .. "pose"](3, "hands_up") assert(acts[2] == "hands_up") heard[E .. "pose"](9, "cower") heard[E .. "pose"](3, 5)
+desk.pose = "cower" heard[E .. "places"]({ desk }, true) tick(66) assert(#stood == 1 and acts[1] == "cower" and #marks == 0 and size(rings) == 0)
+-- Far from everything: no signs. Nobody is made on top of you.
+here = { x = 500, y = 0, z = 0 } tick(66.5) assert(size(signs) == 0 and size(rings) == 0)
+heard[E .. "places"]({ place(4, 500, { ped = "cbbe9e407f67d2cc" }) }, true) was = stood tick(67) assert(stood == was or stood == nil, "you stand there")
+here = { x = 503, y = 0, z = 0 } tick(67.5) assert(stood and #stood == 1 and stood[1].x == 500 and signs[4].text == "Shop 4")
+here = { x = 500, y = 0, z = 0 } was = stood tick(68) assert(stood == was, "once there, they stay")
+-- An admin is sent somewhere. Nonsense is nothing.
+heard[E .. "go"](1, 2, 3) assert(went[1] == 1 and went[3] == 3) went = nil heard[E .. "go"]("x", 2, 3) assert(went == nil)
+heard[E .. "places"]("x", true) heard[E .. "places"]({ 5, { id = "x" }, { id = 5, label = "L" } }, true) tick(68.5) assert(stood == nil and size(signs) == 0)
+heard[E .. "places"]({ place(4, 500, { ped = "cbbe9e407f67d2cc" }), place(5, 520) }, true) here = { x = 503, y = 0, z = 0 } tick(69) assert(#stood == 1 and size(signs) == 2 and size(rings) == 1 and #marks == 2)
+-- The same list again: nobody is made anew. What somebody does there is told all the same.
+was = stood heard[E .. "places"]({ place(4, 500, { ped = "cbbe9e407f67d2cc" }), place(5, 520) }, true) tick(69.5) assert(stood == was and acts[1] == nil)
+heard[E .. "places"]({ place(4, 500, { ped = "cbbe9e407f67d2cc", pose = "hands_up" }), place(5, 520, { label = "Stand" }) }, true) tick(70)
+assert(stood == was and acts[1] == "hands_up" and signs[5].text == "Stand" and size(signs) == 2)
+heard[E .. "places"]({ place(4, 501, { ped = "cbbe9e407f67d2cc" }) }, true) tick(70.5) assert(stood ~= was and stood[1].x == 501 and size(signs) == 1 and size(rings) == 0)
+
 -- The page came again: it hears what is open. Stopping lets go of everything.
 ask("menu", 18, shop) n = count("menu") hooks.nui_ready(true) assert(count("menu") == n + 1 and last().title == "Shop")
 hooks.resource_stopping() assert(not caught and not focus and last().type == "clear")
+assert(marks == nil and stood == nil and size(signs) == 0 and size(rings) == 0)
