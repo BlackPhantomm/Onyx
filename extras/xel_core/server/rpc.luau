@@ -348,7 +348,8 @@ end
 
 -- What /place asks for a kind. XEL scripts give a name and a few words for each
 -- ({ stock = "what it sells" }), Onyx wants a list. In the order of the names: a script
--- says them in none. A name Onyx would refuse the whole kind for is left out.
+-- says them in none. A name Onyx would refuse the whole kind for is left out. "step" is the
+-- turn of a place on a way, for every XEL script: a number, and the next one is filled in.
 local OWN = { name = true, sign = true, radius = true }
 local function asked(fields)
     if type(fields) ~= "table" or #fields > 0 then
@@ -357,7 +358,14 @@ local function asked(fields)
     local list = {}
     for name, words in fields do
         if type(name) == "string" and #name <= 40 and string.match(name, "^[%w_-]+$") and not OWN[name] then
-            table.insert(list, { name = name, label = name, placeholder = type(words) == "string" and words or nil })
+            local turn = name == "step"
+            table.insert(list, {
+                name = name,
+                label = name,
+                placeholder = type(words) == "string" and words or nil,
+                type = turn and "number" or nil,
+                count = turn or nil,
+            })
         end
     end
     table.sort(list, function(a, b)
