@@ -59,6 +59,24 @@ local function cant(ask, what)
     return false, "unsupported"
 end
 
+-- An account this server doesn't have, such as XEL's dirty money. The script hears the word it
+-- knows for that. The owner reads which account, once for each script, and the line to add.
+local function missing(ask, source, why, ...)
+    if why ~= "no_such_account" then
+        return
+    end
+    local have = onyx("GetMoney", source) or {}
+    for i = 1, select("#", ...) do
+        local name = select(i, ...)
+        local key = type(name) == "string" and #name <= 32 and string.match(name, "^[%w_-]+$") and have[name] == nil and `{ask.script} account {name}`
+        if key and not told[key] then
+            told[key] = true
+            local label = string.upper(string.sub(name, 1, 1)) .. string.sub(name, 2)
+            print(`[onyx] {ask.script} uses the account "{name}", which this server doesn't have. Nothing was paid or taken. To have it, add \{ name = "{name}", label = "{label}" \} to Config.accounts in onyx/config/money.luau.`)
+        end
+    end
+end
+
 local methods = {}
 
 local function touch(ask, source, keys)
@@ -85,13 +103,17 @@ end
 for method, name in { ["money.add"] = "AddMoney", ["money.remove"] = "RemoveMoney", ["money.set"] = "SetMoney" } do
     about(method, { "money" }, function(ask, source, account, amount, reason)
         ask.reason = reason
-        return yes(as(ask.script, name, source, account, amount, reason))
+        local ok, why = as(ask.script, name, source, account, amount, reason)
+        missing(ask, source, why, account)
+        return yes(ok, why)
     end)
 end
 
 about("money.move", { "money" }, function(ask, source, from, to, amount, reason)
     ask.reason = reason
-    return yes(as(ask.script, "MoveMoney", source, from, to, amount, reason))
+    local ok, why = as(ask.script, "MoveMoney", source, from, to, amount, reason)
+    missing(ask, source, why, from, to)
+    return yes(ok, why)
 end)
 
 about("money.transfer", { "money" }, function(ask, source, to, account, amount, reason)
@@ -101,7 +123,9 @@ about("money.transfer", { "money" }, function(ask, source, to, account, amount, 
     end
     touch(ask, other, { "money" })
     ask.reason = reason
-    return yes(as(ask.script, "TransferMoney", source, other, account, amount, reason))
+    local ok, refused = as(ask.script, "TransferMoney", source, other, account, amount, reason)
+    missing(ask, source, refused, account)
+    return yes(ok, refused)
 end)
 
 -- ---------------------------------------------------------------- job, gang
@@ -231,6 +255,7 @@ about("shop.buy", { "money", "items" }, function(ask, source, cart, account, rea
     ask.reason = reason
     local ok, why = as(ask.script, "Exchange", source, { give = give, money = -total, account = account or "cash" }, reason)
     if not ok then
+        missing(ask, source, why, account)
         return false, word(why)
     end
     return true, total
@@ -250,6 +275,7 @@ about("exchange", { "money", "items", "metadata" }, function(ask, source, deal, 
     if items > 0 or (deal.money or 0) ~= 0 or deal.take ~= nil and type(deal.take) ~= "table" or deal.give ~= nil and type(deal.give) ~= "table" then
         local ok, why = as(ask.script, "Exchange", source, { take = deal.take, give = deal.give, money = deal.money, account = deal.account }, reason)
         if not ok then
+            missing(ask, source, why, deal.account)
             return false, word(why)
         end
     end

@@ -132,6 +132,34 @@ test('what Onyx can not do for XEL scripts yet, it says, once', { skip }, () => 
   assert.deepEqual(s.errors(), []);
 }));
 
+test('a script that pays into an account the server does not have: the owner reads which, once', { skip }, () => on(['xel_dice'], async s => {
+  await s.line(/XEL scripts can run here\. Onyx answers them\./);
+  await s.join('Ann');
+  await s.join('Bob');
+  await s.run('onyx allow xel_dice money items', /xel_dice may now change items/);
+  const about = name => s.lines.filter(l => l.includes(`[onyx] xel_dice uses the account "${name}", which this server doesn't have.`));
+  // The script hears the word it knows, every time. The owner reads it once, with what to add.
+  await refused(s, 'unknown_account', 'money.add', '@1', 'dirty', 40);
+  await refused(s, 'unknown_account', 'money.remove', '@1', 'dirty', 1);
+  await refused(s, 'unknown_account', 'exchange', '@1', { money: 40, account: 'dirty' });
+  assert.equal(about('dirty').length, 1);
+  assert.match(about('dirty')[0], /add \{ name = "dirty", label = "Dirty" \} to Config\.accounts in onyx\/config\/money\.luau/);
+  // Each account once: the one a move names that isn't there, and the one a shop is paid from.
+  await refused(s, 'unknown_account', 'money.move', '@1', 'cash', 'gold', 5);
+  await refused(s, 'unknown_account', 'money.transfer', '@1', '@2', 'chips', 5);
+  await refused(s, 'unknown_account', 'shop.buy', '@1', [{ name: 'water', count: 1, price: 2 }], 'crypto');
+  assert.deepEqual(['gold', 'chips', 'crypto', 'cash'].map(name => about(name).length), [1, 1, 1, 0]);
+  // A name that is no name is never printed.
+  const from = s.lines.length;
+  await refused(s, 'unknown_account', 'money.add', '@1', 'x"\n[onyx] hello', 1);
+  await refused(s, 'unknown_account', 'money.add', '@1', 'a'.repeat(200), 1);
+  await refused(s, 'unknown_account', 'money.add', '@1', 7, 1);
+  assert.deepEqual(s.lines.slice(from).filter(l => /uses the account|hello/.test(l) && !l.includes(' RPC ')), []);
+  // Nothing moved in all of it.
+  assert.deepEqual(await sdk(s, 'GetMoney', 1), [{ cash: 500, bank: 2500 }]);
+  assert.deepEqual(s.errors(), []);
+}));
+
 test('items: asked the XEL way, kept by the inventory of Onyx', { skip: skipItems }, () => on(['xel_template'], async s => {
   s.asks = 'xel_template';
   const count = async source => (await sdk(s, 'CountItem', source, 'flyer'))[0];

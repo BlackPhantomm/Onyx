@@ -441,10 +441,9 @@ test('with native.money on, cash of the game\'s own robbery becomes marked bills
   assert.deepEqual(s.errors(), []);
 }, bills));
 
-// A gap in what is paid, kept here until it is closed: the player hears "unknown_account", a word
-// for scripts, and the owner hears nothing, so nobody learns that one line in Onyx's
-// config/money.luau is missing. The answer to `exchange` is where it would be said.
-test('a server without dirty money: the console tells the owner which account the script pays into', { skip, todo: 'exchange and money.* of the stand-in say nothing on the console when a script names an account Onyx does not have' }, () => server(async s => {
+// The player hears "unknown_account", the script's own words. The owner reads, once, that one
+// line in Onyx's config/money.luau is missing.
+test('a server without dirty money: the console tells the owner which account the script pays into', { skip }, () => server(async s => {
   await s.line(READY);
   await s.join('Ann');
   await itemsThere(s);
