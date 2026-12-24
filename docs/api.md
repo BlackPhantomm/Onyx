@@ -432,6 +432,36 @@ The last two need the right `doors`: `onyx allow my_shop doors`. `source` is who
 log. They don't check whether that player has access: ask `CanOpenDoor` first if it matters.
 `held` is `"open"` or `"unlocked"` while staff keep a door that way, and then it can't be locked.
 
+## The HUD
+
+`onyx_hud` shows what your script tells it, on the server or in the player's game. No right is needed.
+
+```lua
+call("onyx_hud", "Set", source, "food", 62)   -- on the server
+call("onyx_hud", "Set", "food", 62)           -- in the player's game
+```
+
+| The value | Shows as |
+|---|---|
+| A number from 0 to 100 | A bar next to health |
+| `true` or `false` | A light in the car's and the bike's gauge |
+| Words, 48 letters at most | A line under the money, after its label |
+| `nil` | It is gone |
+
+It knows `food`, `thirst`, `stress`, `seatbelt` and `credit`. `voice_range` is 1 to 3 marks under the voice. Give
+anything else a name of your own, and say how it looks:
+
+```lua
+call("onyx_hud", "Set", source, "oxygen", { value = 80, label = "Oxygen", icon = "lungs", color = "#88ccff" })
+```
+
+Icons: `heart`, `shield`, `food`, `cup`, `stress`, `bolt`, `drop`, `lungs`, `star`, `clock`, `flame`, `ghost`, `lock`,
+`engine`, `belt`, `key`, `fuel`, `car`.
+
+It gives true, or `nil` and why. Call it as often as you like: the same value again is not sent. Values go when the
+player leaves or picks another character, so set them again in `Onyx.OnPlayerLoaded`. A player has 24 at most, and up to
+8 bars, 4 lights and 4 lines show. A value from the player's game wins over one from the server.
+
 ## Reasons
 
 | Reason | |
@@ -483,6 +513,7 @@ log. They don't check whether that player has access: ask `CanOpenDoor` first if
 | `no_garage`, `no_such_garage`, `last_garage` | The last one stays while cars are in it |
 | `name_taken`, `too_near`, `too_far`, `spot_there` | For a garage: names are 1 to 32 letters. Garages are 30 m apart, spots 3 m, and a spot is at most 100 m from its garage |
 | `has_key`, `is_owner`, `no_key`, `too_many_keys` | At most 20 keys for a car |
+| `bad_value`, `bad_label`, `bad_icon`, `bad_color`, `too_many` | From the HUD: a label is 1 to 24 letters, a color is like `"#88ccff"` |
 
 If Onyx isn't running, `call` gives `nil` and FasterMP's own words.
 FasterMP keeps at most 64 values on a player for all scripts together, synced

@@ -18,6 +18,8 @@ bots. It hasn't been tested in the game yet, and there is no release date.
 | `resources/onyx_admin` | The admin menu |
 | `resources/onyx_cars` | Cars that players own, their keys and repairs, and the car lists: police, EMS, trucking, custom |
 | `resources/onyx_stores` | The game's own stores and ATMs with Onyx money |
+| `resources/onyx_hud` | The HUD: gauges for cars, bikes, boats and aircraft, health, money, compass and voice. Each player moves and recolors it |
+| `resources/onyx_hud_tilt` | A small helper for it: how far a vehicle leans |
 | `resources/onyx_example` | A small script to copy. It doesn't start by itself |
 
 Items come from [Phantom Inventory](https://github.com/BlackPhantomm/Phantom-Inventory)
@@ -29,7 +31,8 @@ without them too. The settings panel isn't built yet.
 
 1. Copy the folders in `resources/` into your server's `resources/`.
 2. In the server console: `refresh`, then `start onyx`, `start onyx_characters`,
-   `start onyx_cars`, `start onyx_stores` and `start onyx_admin`.
+   `start onyx_cars`, `start onyx_stores`, `start onyx_admin`, `start onyx_hud_tilt` and
+   `start onyx_hud`.
 3. Settings are in `onyx/config/`, the jobs in `onyx/jobs/` and the gangs in
    `onyx/gangs/`, one file for each section. The two gangs there are examples.
    After a change: `restart onyx`.
@@ -67,6 +70,13 @@ the player.
   doesn't pay.
 
 With XEL on the server, XEL has the characters and this screen stays away.
+
+## The HUD
+
+![The HUD](docs/onyx-hud.jpg)
+
+`/hud` opens the editor: drag each piece where you want it and change its shape, color, size and glow. Settings and
+your own logo are in `onyx_hud/config.luau`. What it shows, and what the game can't tell it: [docs/hud.md](docs/hud.md).
 
 ## Items
 
