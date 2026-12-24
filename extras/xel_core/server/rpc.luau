@@ -317,12 +317,38 @@ local function used(source, place, how)
     end
 end
 
+-- What /place asks for a kind. XEL scripts give a name and a few words for each
+-- ({ stock = "what it sells" }), Onyx wants a list. In the order of the names: a script
+-- says them in none. A name Onyx would refuse the whole kind for is left out.
+local OWN = { name = true, sign = true, radius = true }
+local function asked(fields)
+    if type(fields) ~= "table" or #fields > 0 then
+        return fields
+    end
+    local list = {}
+    for name, words in fields do
+        if type(name) == "string" and #name <= 40 and string.match(name, "^[%w_-]+$") and not OWN[name] then
+            table.insert(list, { name = name, label = name, placeholder = type(words) == "string" and words or nil })
+        end
+    end
+    table.sort(list, function(a, b)
+        return a.name < b.name
+    end)
+    return list
+end
+
 methods["place.type"] = function(ask, kind, def)
     if type(def) ~= "table" then
         return false, "invalid_place"
     end
     local mine = table.clone(def)
     mine.by, mine.aim = ask.script, def.ped ~= nil
+    -- A kind of a job that is open to everybody all the same, such as a dealership: on Onyx
+    -- a kind with a list of jobs is for those jobs alone.
+    if def.public == true then
+        mine.jobs = nil
+    end
+    mine.fields = asked(def.fields)
     return yes(call("onyx_ui", "RegisterPlace", kind, mine, used))
 end
 
@@ -354,6 +380,19 @@ end
 methods["place.pose"] = function(_, id, act)
     local ok, why = call("onyx_ui", "PosePlace", id, act or "stand")
     return yes(ok, why, { bad_value = "unknown_pose" })
+end
+
+-- ---------------------------------------------------------------- what a job can do
+-- A line for the job menu of XEL, which Onyx doesn't have yet. The console says so, once, and
+-- the script hears yes: told no, its kit prints an error at every start, and nothing of the
+-- rest of the script depends on it.
+methods["action.register"] = function(ask)
+    cant(ask, "action.register")
+    return true, true
+end
+
+methods["action.remove"] = function()
+    return true, true
 end
 
 -- ---------------------------------------------------------------- the door
