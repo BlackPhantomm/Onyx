@@ -95,7 +95,7 @@ test('the template script of XEL sells its flyer at a stand', { skip: skipItems 
 
 // What a script of XEL asks its core for, as XEL's kit asks it: `done`, what changed, yes or no, and the answer.
 const rpc = async (s, method, ...args) => {
-  const [done, list, ok, ...rest] = JSON.parse((await s.run(`p_xel_dice rpc ${method} ${JSON.stringify(args)}`, / RPC (.*)/))[1]);
+  const [done, list, ok, ...rest] = JSON.parse((await s.run(`p_${s.asks ?? 'xel_dice'} rpc ${method} ${JSON.stringify(args)}`, / RPC (.*)/))[1]);
   assert.equal(done, 'done', method);
   const changes = Array.isArray(list) ? list : []; // nothing changed: an empty table is {} in JSON
   return { changes, ok, rest, keys: changes.map(c => `${c[0]} ${c[1]}`).sort() };
@@ -172,3 +172,65 @@ test('what Onyx can not do for XEL scripts yet, it says, once', { skip }, () => 
   assert.deepEqual(JSON.parse((await s.run('p_xel_dice ask xel_core rpc.resend', / ASKED (.*)/))[1]), [true, false]);
   assert.deepEqual(s.errors(), []);
 }));
+
+test('items: asked the XEL way, kept by the inventory of Onyx', { skip: skipItems }, () => on(['xel_template'], async s => {
+  s.asks = 'xel_template';
+  const count = async source => (await sdk(s, 'CountItem', source, 'flyer'))[0];
+  await s.line(/XEL scripts can run here\. Onyx answers them\./);
+  await s.join('Ann');
+  await s.join('Bob');
+  await s.run('start xel_template');
+  for (let i = 0; i < 40 && !(await sdk(s, 'GetItem', 'flyer'))[0]; i++) await sleep(100);
+
+  await refused(s, 'not_allowed', 'item.add', '@1', 'flyer', 3);
+  await s.run('onyx allow xel_template items', /xel_template may now change items/);
+  let did = await rpc(s, 'item.add', '@1', 'flyer', 3);
+  assert.deepEqual([did.ok, did.keys], [true, ['1 items']]);
+  assert.equal(await count(1), 3);
+  await refused(s, 'unknown_item', 'item.add', '@1', 'unicorn', 1);
+  await refused(s, 'invalid_amount', 'item.add', '@1', 'flyer', -1);
+  assert.equal((await rpc(s, 'item.remove', '@1', 'flyer', 1)).ok, true);
+  await refused(s, 'not_enough_items', 'item.remove', '@1', 'flyer', 50);
+  assert.deepEqual((await rpc(s, 'item.canCarry', '@1', 'flyer', 1)).rest, [true]);
+  await refused(s, 'too_heavy', 'item.canCarry', '@1', 'flyer', 1000000);
+
+  // From one player to the other, in one step for both.
+  did = await rpc(s, 'item.transfer', '@1', '@2', 'flyer', 1);
+  assert.deepEqual([did.ok, did.keys], [true, ['1 items', '2 items']]);
+  assert.deepEqual([await count(1), await count(2)], [1, 1]);
+  await refused(s, 'same_person', 'item.transfer', '@1', '@1', 'flyer', 1);
+  await refused(s, 'not_enough_items', 'item.transfer', '@1', '@2', 'flyer', 50);
+  await refused(s, 'offline', 'item.transfer', '@1', 'ONXZZZZZ', 'flyer', 1);
+  assert.deepEqual([await count(1), await count(2)], [1, 1]);
+
+  // What somebody carries, as XEL scripts read it.
+  const [bag] = (await rpc(s, 'inventory.get', `player:@1`)).rest;
+  assert.equal(bag.label, 'Ann Tester');
+  assert.deepEqual(bag.items.filter(i => i.name === 'flyer').map(i => [i.label, i.count, i.weight]), [['Flyer', 1, 5]]);
+  assert.ok(bag.items.some(i => i.name === 'phone'), 'what they had already');
+  await refused(s, 'not_found', 'inventory.get', 'stash:anything');
+
+  // The script's own command, /giveflyer: only to somebody standing near.
+  await s.run('p_xel_template at 1 10 10 5');
+  await s.run('p_xel_template at 2 300 10 5');
+  let [notice] = await next(s, 'p_xel_template cmd 1 giveflyer 2', 'xel:ui:notify');
+  assert.equal(notice.type, 'error');
+  assert.deepEqual([await count(1), await count(2)], [1, 1]);
+  await s.run('p_xel_template at 2 11 10 5');
+  [notice] = await next(s, 'p_xel_template cmd 1 giveflyer 2', 'xel:ui:notify');
+  assert.deepEqual([notice.text, notice.type], ['You gave a flyer to Bob Tester.', 'success']);
+  assert.deepEqual([await count(1), await count(2)], [0, 2]);
+
+  // Bob uses one from their pockets: the script hears it, once.
+  const flyer = (await sdk(s, 'GetItems', 2))[0].find(i => i.name === 'flyer');
+  const from = s.lines.length;
+  await s.run(`p_phantominventory act 2 phantominventory:act ${JSON.stringify(['use', 'me', flyer.slot])}`);
+  assert.equal(sent(await s.line(/ SENT xel:ui:notify 2 /, from))[0].text, 'It says: be kind.');
+  await sleep(300);
+  assert.equal(s.lines.slice(from).filter(l => / SENT xel:ui:notify 2 /.test(l)).length, 1);
+
+  // The inventory doesn't take the stand-in for XEL: it goes on working for Onyx.
+  assert.deepEqual(JSON.parse((await s.run('p_xel_template ask phantominventory mode', / ASKED (.*)/))[1]), [true, 'own']);
+  assert.deepEqual(JSON.parse((await s.run('p_phantominventory ask xel_core rpc.resend', / ASKED (.*)/))[1]), [true, 'nothing']);
+  assert.deepEqual(s.errors(), []);
+}, { extra: inventory.extra, change: to => { uiProbe(to); probe('phantominventory')(to); } }));
