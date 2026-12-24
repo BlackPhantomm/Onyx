@@ -540,8 +540,9 @@ player leaves or picks another character, so set them again in `Onyx.OnPlayerLoa
 | `player:Notify(text, kind?, ms?)` | `Notify, source, text, kind?, ms?` | |
 | `player:Close(what?)` | `Close, source, what?` | |
 
-Each gives true at once, or `nil` and `"bad_value"` or `"no_such_player"`. The answer comes later,
-to `fn`, which can't wait.
+Each gives true at once, or `nil` and `"bad_value"` or `"no_such_player"`. Only `player:Notify`
+gives nothing back: when `onyx_ui` can't show the notice, for any reason, it shows FasterMP's plain
+one. The answer comes later, to `fn`, which can't wait.
 
 ```lua
 player:Menu({ title = "Bakery", items = {
@@ -567,7 +568,8 @@ or `"rose"`, `at` the row it opens on. A `disabled` row can't be chosen. With `b
 Backspace answers `"back"`. With `near = { x, y, z }` the menu closes when they walk more than
 `reach` metres from there: 1 to 50, and 4 if you leave it out.
 
-**Form.** 1 to 20 fields. `type` is `"text"`, `"number"`, `"select"` or `"check"`, and text if you
+**Form.** 1 to 20 fields. A field's `name` is 1 to 48 letters, and no two fields have the same: if
+not, the whole form is `"bad_value"`. `type` is `"text"`, `"number"`, `"select"` or `"check"`, and text if you
 leave it out. A number has `min` and `max`, and is whole without `decimals = true`. Text has `max`
 letters: 200 if you leave it out, 500 at most. A select needs `options`, 200 at most, each words,
 a number or `{ value, label }`. `yes` and `no` are the words on the buttons, also of a confirm. Onyx checks
@@ -632,8 +634,8 @@ Onyx.RegisterPlace("bakery", { label = "Bakery", prompt = "Buy bread", ped = "ra
 | `fields` | What `/place` asks for each place, as the fields of a form. The answers are in the place's `data` |
 | `by` | Only from a go-between: the name of the script it registers for |
 
-A field's `name` is letters, digits, `_` or `-`, and not `name`, `sign` or `radius`: the form asks
-those itself. A field with `count = true` starts at the highest number so far plus 1. The job the
+A field's `name` is 1 to 40 letters, digits, `_` or `-`, there once, and not `name`, `sign` or
+`radius`: the form asks those itself, and the job. 17 fields of your own fit, 16 with a job. A field with `count = true` starts at the highest number so far plus 1. The job the
 admin names is `data.job`. A model the game doesn't have puts a line in the server window, and
 nobody stands there. A place with a person has no ring.
 
@@ -641,17 +643,22 @@ nobody stands there. A place with a person has no ring.
 `{ id, type, name, sign, label, x, y, z, heading, radius, data }`. The server checks first that
 the player is loaded, has the job, and stands within the radius and 3 m more, or 15 m for a gun.
 A use is taken from a player at most every 0.7 seconds, an aim every 0.5. A kind without `fn` is
-quiet.
+quiet. `fn` can't wait: a `Wait` in it puts an error in the server window and the use is lost.
+
+`jobs` is a list, `true` or `"optional"`. Anything else, such as one job's name, is left out
+without a word, and the place is for everybody. With `jobs = true`, a place without `data.job`
+is for nobody: give it one when you add the place yourself.
 
 A kind belongs to the script that registered it: another running script gets `nil, "taken"`.
 When your script stops, its places go from the map and come back with it. When `onyx_ui`
 restarts or starts after your script, the SDK registers your kinds again. Without the SDK, do
 that on the event `onyx_ui:ready`.
 
-`AddPlace` takes `{ type, name, x, y, z, heading?, sign?, data? }`. `type` is the kind. `name` has
+`AddPlace` takes `{ type, name, x, y, z, heading?, sign?, data? }`. `type` is the kind, and it
+isn't checked: a place of a kind nobody registered is saved, and no game shows it. `name` has
 40 letters at most and is there once in a kind. `sign` is what its own sign says. `data` is a
-table of up to 8 KiB. It gives `nil, "loading"` until the saved places are read. `RemovePlace` and
-`PosePlace` give `nil, "not_found"` for an id that isn't there. A pose isn't saved: after a
+table of up to 8 KiB. `data.radius`, 0.5 to 50, is how close to stand at this one place. It gives `nil, "loading"` until the saved places are read. `RemovePlace` and
+`PosePlace` take a place of any script, and give `nil, "not_found"` for an id that isn't there. A pose isn't saved: after a
 restart everybody stands.
 
 ## Reasons
