@@ -35,8 +35,22 @@ Config = {
         gang = "admin",
         own_car = "admin",       -- give a car to keep, take it away, finish its repair,
                                  -- free it from the impound lot
+        radar = "helper",        -- find players and cars around them, mark and copy a place
+        radar_all = "mod",       -- also the game's own people and cars, doors and the map; aim at things
+        street = "admin",        -- take the game's own people and cars away
+        doors = "admin",         -- lock and unlock a door of Phantom Doorlock from the radar
         money = "director",
         restart = "director",
+    },
+
+    -- How far each rank sees on the radar, in metres. "all" is the whole map. A rank
+    -- that isn't here has no radar.
+    radar = {
+        helper = 50,
+        mod = 150,
+        admin = "all",
+        director = "all",
+        founder = "all",
     },
 
     -- The longest ban a rank may give, in hours. "forever" is no limit. A rank

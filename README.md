@@ -161,7 +161,7 @@ With Phantom Doorlock on the server, doors follow Onyx:
 ![The admin menu](docs/onyx-admin.jpg)
 
 F10 or `/admin` opens it, for staff only. It has the players, cars to borrow or to keep, the
-weather and the time, garages and the impound lot, doors, bans, restarting scripts and the log.
+weather and the time, a radar, garages and the impound lot, doors, bans, restarting scripts and the log.
 
 - **Who is staff** is set in the server console, with FasterMP's permissions. To
   make everybody in `group.moderator` a moderator:
@@ -170,7 +170,15 @@ weather and the time, garages and the impound lot, doors, bans, restarting scrip
 - **Going on duty** comes first: the switch at the top of the menu, or `/aduty`.
 - **What each rank may do**, the key, the ban lengths and the colours are in
   `onyx_admin/config.luau`. Nobody can do anything to their own rank or above.
-- Everything also works as a command. They all start with `a`, such as `/akick`.
+- **The radar** shows what is around you: players and cars, and from moderator up also the
+  game's own people and traffic, doors, cash machines and parts of the map. Pick one to go
+  there, mark it, copy its id or place, or use a power on it. "Aim at it" closes the menu and
+  picks what is under the crosshair. On duty only, and everything is logged.
+  Helpers see 50 m, moderators 150 m and can repair, flip, send home or remove a car, admins
+  see the whole map and can clear traffic and lock doors. Both lists are in the config.
+  Doors, machines and parts of the map are only found within 50 m, for everybody.
+  To lock doors from it, let the menu do that once, in the console: `onyx allow onyx_admin doors`.
+- Everything but the radar also works as a command. They all start with `a`, such as `/akick`.
 
 ## The idea
 

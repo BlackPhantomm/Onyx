@@ -109,7 +109,7 @@ local function data(source)
     local out = {
         me = source, rank = rank, duty = Admin.onDuty(source), needDuty = Config.require_duty,
         on = { noclip = state.noclip == true, invisible = state.invisible == true, spectate = spectating(source) },
-        can = can, players = playerList(source),
+        can = can, players = playerList(source), radar = Admin.radar(source),
     }
     if can.car_spawn then
         -- How many of a numbered car are left, by name.

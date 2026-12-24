@@ -1,6 +1,6 @@
 -- Shared by the other server files. Everything internal lives in Core.
 Core = {
-    version = "0.12.0",
+    version = "0.13.0",
     ready = false,
     stopping = false,
 }

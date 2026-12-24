@@ -1,7 +1,7 @@
 description = "Onyx admin menu. Created by BlckPhantom"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = ["onyx"]
-server_scripts = ["onyx.luau", "config.luau", "server/core.luau", "server/bans.luau", "server/actions.luau", "server/menu.luau", "server/commands.luau"]
+server_scripts = ["onyx.luau", "config.luau", "server/core.luau", "server/bans.luau", "server/actions.luau", "server/radar.luau", "server/menu.luau", "server/commands.luau"]
 client_scripts = ["client.luau"]
 ui_page = "ui/index.html"
 files = ["ui/index.html", "ui/style.css", "ui/app.js"]

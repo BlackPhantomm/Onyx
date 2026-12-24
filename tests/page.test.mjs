@@ -17,7 +17,7 @@ before(async () => { browser = await chromium.launch(); if (shots) mkdirSync(sho
 after(() => browser.close());
 
 const NOW = 1798040000;
-const ALL = ['duty', 'noclip', 'invisible', 'spectate', 'unspectate', 'goto', 'bring', 'message', 'freeze', 'unfreeze', 'heal', 'godmode', 'disarm', 'skin', 'wanted',
+const ALL = ['radar_goto', 'radar_repair', 'radar_flip', 'radar_sit', 'radar_home', 'radar_remove', 'radar_clear', 'radar_street', 'radar_lock', 'duty', 'noclip', 'invisible', 'spectate', 'unspectate', 'goto', 'bring', 'message', 'freeze', 'unfreeze', 'heal', 'godmode', 'disarm', 'skin', 'wanted',
   'money', 'job', 'gang', 'kick', 'ban', 'unban', 'car_repair', 'car_flip', 'car_delete', 'car_spawn', 'car_look', 'car_keep', 'car_take', 'car_bring', 'car_fix', 'car_home', 'car_free', 'world', 'garage_make', 'garage_spot', 'garage_name', 'garage_remove', 'garage_go', 'impound_put', 'announce', 'restart', 'log'];
 const grades = (...l) => l.map((label, level) => ({ level, label, pay: 100, boss: false }));
 const JOBS = [['unemployed', 'Unemployed', grades('None')], ['police', 'Police', grades('Cadet', 'Officer', 'Sergeant', 'Lieutenant', 'Chief')], ['ems', 'EMS', grades('Trainee', 'Paramedic', 'Doctor', 'Chief')], ['trucker', 'Trucker', grades('Driver', 'Long haul')], ['taxi', 'Taxi', grades('Driver')]]
@@ -44,6 +44,7 @@ const LISTS = {
 const DATA = {
   me: 1, rank: 'Founder', duty: true, needDuty: true, on: { noclip: false, invisible: false, spectate: false }, can: Object.fromEntries(ALL.map((k) => [k, true])), players: PLAYERS,
   world: { hour: 21, minute: 40, weather: 'rain', cycle: false, traffic: 0.7, people: 0.55, cops: true, nameplates: true }, maxBan: 'forever',
+  radar: { all: true, near: 50, street: 30 },
   bans: [{ id: 3, name: 'xX_Aim_Xx', by: 'BlckPhantom', reason: 'Cheating', ends: 0, text: 'for good' }, { id: 2, name: 'Rob', by: 'Nova', reason: 'Rude in chat, again', ends: NOW + 9e4, text: 'until 2026-12-24 18:00 UTC' }],
   recent: [{ id: 9, name: 'Skid' }, { id: 8, name: 'Hopper' }], log: LOG,
 };
@@ -59,6 +60,22 @@ function backdrop() {
     for (let i = 0; i < 90; i++) { g.globalAlpha = 0.25 + R() * 0.4; g.fillStyle = ['#ffb35c', '#ff6a5a', '#fff1cf', '#5cd8ff'][Math.floor(R() * 4)]; g.beginPath(); g.arc(R() * 1600, 520 + R() * R() * 330, 4 + R() * 16, 0, 7); g.fill(); }
   });
 }
+
+// What the game tells the radar: the player stands at 100,100 and looks north.
+const thing = (kind, id, name, sub, x, y, more = {}) => ({ kind, id, name, sub, x: 100 + x, y: 100 + y, z: 14, facts: [], ...more });
+const auto = (id, name, sub, x, y, more) => thing('vehicle', id, name, sub, x, y, { model: '3d45e1e69ec09232', facts: [['Shared id', String(id)], ['Model', '3d45e1e69ec09232']], ...more });
+const FOUND = { type: 'radar', total: 14, me: { x: 100, y: 100, z: 14, heading: 0 }, found: [
+  thing('player', 4, 'Marcus', 'On foot', -9, 11, { tag: 'driving', facts: [['Number', '4'], ['In', 'Police Stanier, driver']] }),
+  thing('player', 2, 'Nova', 'Moderator, on duty', -27, -16, { staff: true, above: true, facts: [['Number', '2']] }),
+  auto(20470, 'Police Stanier', 'Driven by Marcus (4)', -8, 12, { driver: 4, inside: 1 }), auto(20481, 'Coral Buffalo', 'Nobody in it', 16, 15, { inside: 0 }),
+  auto(20466, 'Mule', 'Dez owns it, plate ONX 4471', 34, -14, { owned: true, inside: 0, tag: 'owned', facts: [['Shared id', '20466'], ['Plate', 'ONX 4471'], ['Owned by', 'Dez']] }),
+  auto(20517, 'Traffic car', "The game's own, driving", -43, 8, { game: true, inside: 0, tag: 'traffic' }),
+  thing('ped', 20502, 'Person', "The game's own", 27, 6, { game: true, model: 'a91b3f6c0d72e514', facts: [['Shared id', '20502']] }),
+  thing('door', 1, 'Front desk', 'Phantom Doorlock, police', 3, 18, { setup: true, locked: true, tag: 'locked', facts: [['Door', '1']] }),
+  thing('door', '51ce77b20d18a07f', 'Door', 'Not in Phantom Doorlock', 8, 22), thing('atm', '1 2 3', 'Cash machine', 'Part of the map', 9, 4),
+  thing('object', '4 5 6', 'Map object', '5485370116839483233', 6, -7, { model: '5485370116839483233' }),
+  auto(20600, 'Hauler', 'Nobody in it', 60, 60, { inside: 0 }), thing('player', 3, 'Dez', 'On foot', 1900, 800, { facts: [['Number', '3']] }),
+] };
 
 async function withPage({ data = {}, lists = LISTS, size = [1600, 900], scale = 1 } = {}, fn) {
   const p = await browser.newPage({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale }), errors = [];
@@ -77,14 +94,63 @@ async function withPage({ data = {}, lists = LISTS, size = [1600, 900], scale = 
 }
 const outside = (p) => p.evaluate(() => [...document.querySelectorAll('#stage button, #stage input, .card, .box, .stat, .sec, #main > *')].filter((e) => {
   const r = e.getBoundingClientRect(), m = document.querySelector('#main').getBoundingClientRect(), scrolls = e.closest('[data-scroll]:not(#main)');
-  return r.width && !scrolls && (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || (e.closest('#main') && (r.right > m.right + 1 || r.bottom > m.bottom + 1)) || (/BUTTON/.test(e.tagName) && (e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 2)));
+  return r.width && !scrolls && (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || (e.closest('#main') && (r.right > m.right + 1 || r.bottom > m.bottom + 1)) || (/BUTTON/.test(e.tagName) && !e.matches('.blip') && (e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 2)));
 }).map((e) => `${e.className} ${e.textContent.trim().slice(0, 30)}`));
 
 for (const size of [[1280, 720], [1920, 1080], [3440, 1440], [1024, 768]]) test(`nothing sticks out at ${size.join('x')}`, () => withPage({ size }, async (p) => {
   await p.click('#p4');
   for (const name of ['Overview', 'Players', 'Cars', 'World', 'Server', 'Log']) { await p.tab(name); assert.deepEqual(await outside(p), [], name); }
+  await p.tab('Radar'); await p.tell(FOUND);
+  for (const t of FOUND.found) { await p.tell({ type: 'pick', thing: t }); assert.deepEqual(await outside(p), [], `Radar, ${t.name}`); }
   await p.tell({ type: 'data', data: { ...p.now, duty: false } });
   await p.tab('Players'); assert.deepEqual(await outside(p), [], 'off duty');
+}));
+
+const onRadar = (p, name) => p.click(`#main .found .p:has(b:text-is("${name}"))`);
+test('the radar: what is around, its powers, and the questions first', () => withPage({}, async (p) => {
+  await p.tab('Radar'); assert.deepEqual((await p.sent()).at(-1), ['/radar']); await p.tell(FOUND);
+  assert.equal(await p.locator('#main .found .p').count(), 10, 'within 50 m, and no map objects at first');
+  assert.equal(await p.locator('#main .blip').count(), 10);
+  // Ahead is up, and left is left.
+  const at = await p.locator('#main .blip[aria-label="Marcus"]').evaluate((e) => [parseFloat(e.style.left), parseFloat(e.style.top)]);
+  assert.ok(at[0] < 50 && at[1] < 50, String(at));
+  await onRadar(p, 'Coral Buffalo'); await p.tile('Repair'); await p.tile('Sit in it'); await p.tile('Go there');
+  assert.deepEqual(await p.sent(), [['radar_repair', { id: 20481 }], ['radar_sit', { id: 20481 }], ['radar_goto', { id: 20481 }]]);
+  await p.locator('#main button.tile:has-text("Remove")').click(); assert.deepEqual(await p.sent(), [], 'asks first');
+  await p.click('#ask button:has-text("Remove")'); assert.deepEqual(await p.sent(), [['radar_remove', { id: 20481 }]]);
+  await onRadar(p, 'Mule'); assert.ok(await p.isDisabled('#main button.tile:has-text("Remove")')); await p.tile('Send home');
+  await onRadar(p, 'Front desk'); await p.tile('Unlock');
+  await onRadar(p, 'Marcus'); await p.tile('Go there');
+  assert.deepEqual(await p.sent(), [['radar_home', { id: 20466 }], ['radar_lock', { id: 1, locked: false }], ['goto', { target: 4 }]]);
+  await onRadar(p, 'Nova'); assert.ok(await p.isDisabled('#main button:has-text("Bring")'), 'never on somebody above');
+  await onRadar(p, 'Police Stanier'); assert.ok(await p.isDisabled('#main button:has-text("Repair")')); await p.tile('See the driver'); assert.equal(await p.textContent('#main .card h2'), 'Marcus');
+  await onRadar(p, 'Traffic car'); await p.tile('Clear the street'); await p.click('#ask button:has-text("Clear it")'); assert.deepEqual(await p.sent(), [['radar_street', {}]]);
+  await p.click('#main .chip:text-is("Whole map")'); assert.equal(await p.locator('#main .found .p').count(), 12);
+  await p.click('#main .chip:has-text("Objects")'); assert.equal(await p.locator('#main .found .p').count(), 13);
+  await p.fill('#main input', 'onx 4471'); assert.equal(await p.locator('#main .found .p').count(), 1);
+  // Off duty there is nothing, and leaving the tab stops the looking.
+  await p.tell({ type: 'data', data: { ...p.now, duty: false } }); assert.equal(await p.locator('#main .blip, #main .found .p').count(), 0); assert.match(await p.textContent('#main'), /only works on duty/);
+  await p.sent(); await p.tell({ type: 'data', data: p.now }); await p.tab('Log');
+  assert.deepEqual(await p.sent(), [['/radar'], ['/radar']]);
+}));
+
+test('the radar: a helper sees less and has fewer powers', () => withPage({ data: { radar: { max: 50, all: false, near: 50, street: 30 }, can: { goto: true, message: true, radar_goto: true } } }, async (p) => {
+  await p.tab('Radar'); await p.tell(FOUND); await onRadar(p, 'Coral Buffalo');
+  assert.deepEqual(await p.locator('#main .tile').allTextContents(), ['Go there', 'Mark it']);
+  assert.equal(await p.locator('#main button:has-text("Aim at it"), #main .chip:text-is("Whole map")').count(), 0);
+  await p.tell({ type: 'open', data: { ...p.now, radar: undefined }, lists: LISTS }); assert.equal(await p.locator('#tabs button:text-is("Radar")').count(), 0);
+}));
+
+test('the radar: the crosshair, and back with what was in it', () => withPage({}, async (p) => {
+  await p.tab('Radar'); await p.tell(FOUND); await p.sent(); await p.click('#main button:has-text("Aim at it")'); assert.deepEqual(await p.sent(), [['/aim']]);
+  await p.tell({ type: 'close' }); await p.tell({ type: 'aim', on: true, thing: FOUND.found[3], d: 22 });
+  assert.ok(!await p.isVisible('#stage')); assert.ok(await p.isVisible('#aim .hair')); assert.match(await p.textContent('#aim'), /Car, 22 m.*Coral Buffalo.*Remove/);
+  if (shots) { await p.waitForTimeout(300); await p.screenshot({ path: join(shots, '12-aim.png') }); }
+  await p.tell({ type: 'aim', on: true }); assert.doesNotMatch(await p.textContent('#aim'), /Remove/);
+  await p.tell({ type: 'aim', on: false }); assert.ok(!await p.isVisible('#aim'));
+  await p.tell({ type: 'open', data: p.now, lists: LISTS }); await p.tell({ type: 'pick', thing: FOUND.found[3], remove: true });
+  assert.equal(await p.textContent('#tabs .on'), 'Radar'); await p.click('#ask button:has-text("Remove")');
+  assert.deepEqual((await p.sent()).at(-1), ['radar_remove', { id: 20481 }]);
 }));
 
 test('each button on a player sends its action, and why when the config wants it', () => withPage({}, async (p) => {
@@ -228,7 +294,7 @@ test('an owned car in a garage, at the lot, or about to be towed', () => withPag
   assert.deepEqual(await p.sent(), [['car_home', { target: 8, id: 11 }], ['car_free', { target: 8, id: 13 }]]);
 }));
 
-test('what somebody may not do is not there, and off duty nothing works', () => withPage({ data: { rank: 'Moderator', maxBan: 24, log: undefined, world: undefined, can: { duty: true, goto: true, message: true, kick: true, ban: true, unban: true }, players: PLAYERS.map((x) => ({ ...x, money: undefined, job: undefined, gang: undefined, above: x.id === 2 })) } }, async (p) => {
+test('what somebody may not do is not there, and off duty nothing works', () => withPage({ data: { rank: 'Moderator', maxBan: 24, log: undefined, radar: undefined, world: undefined, can: { duty: true, goto: true, message: true, kick: true, ban: true, unban: true }, players: PLAYERS.map((x) => ({ ...x, money: undefined, job: undefined, gang: undefined, above: x.id === 2 })) } }, async (p) => {
   assert.deepEqual(await p.locator('#tabs button').allTextContents(), ['Overview', 'Players', 'Server']);
   await p.click('#p4'); assert.equal(await p.locator('#main .tile').count(), 4); assert.equal(await p.locator('text=Give this job').count(), 0);
   await p.tile('Ban'); assert.deepEqual(await p.locator('#ask .chips').first().locator('button').allTextContents(), ['1 hour', '6 hours', '1 day']); await p.keyboard.press('Escape');
@@ -272,4 +338,6 @@ test('pictures', { skip: !shots }, () => withPage({ scale: 2 }, async (p) => {
   for (const [i, n] of [[3, 'Cars'], [4, 'World'], [5, 'Server'], [6, 'Log']]) { await p.tab(n); await shot(`${i}-${n.toLowerCase()}`); }
   await p.tab('Players'); await p.tile('Ban'); await p.click('#ask .chip:text-is("3 days")'); await p.click('#ask .chip:text-is("Cheating")'); await shot('7-ban');
   await p.keyboard.press('Escape'); await p.tell({ type: 'data', data: { ...p.now, duty: false } }); await p.tell({ type: 'result', ok: true, text: 'You are off duty.' }); await shot('8-off-duty');
+  await p.tell({ type: 'data', data: p.now }); await p.tab('Radar'); await p.tell(FOUND);
+  for (const [i, n] of [[3, 'car'], [0, 'player'], [5, 'traffic'], [7, 'door']]) { await p.tell({ type: 'pick', thing: FOUND.found[i] }); await shot('9-radar-' + n); }
 }));

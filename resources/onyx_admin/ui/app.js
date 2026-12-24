@@ -10,7 +10,7 @@
   let data = {}, lists = {};
   let chosen = null, last = {};          // the player, and how they were last seen
   // What is being typed or picked. It outlives the block it is shown in.
-  const form = { find: '', amount: '', account: '', job: '', jobGrade: 0, gang: '', gangGrade: 0, model: '', say: '', script: '', words: '', kind: '', keep: false };
+  const form = { find: '', amount: '', account: '', job: '', jobGrade: 0, gang: '', gangGrade: 0, model: '', say: '', script: '', words: '', radar: '', kind: '', keep: false };
 
   function post(name, body = {}) {
     fetch('/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => { /* the game is gone */ });
@@ -108,7 +108,7 @@
     gang: 'Change the gang of %s',
     car_delete: 'Remove the car of %s', unban: 'Let %s back in', restart: 'Restart %s',
   };
-  const HURTS = new Set(['kick', 'ban', 'disarm', 'car_delete', 'car_take', 'restart', 'garage_remove']);
+  const HURTS = new Set(['kick', 'ban', 'disarm', 'car_delete', 'car_take', 'restart', 'garage_remove', 'radar_remove', 'radar_clear', 'radar_street']);
   const HOURS = [[1, '1 hour'], [6, '6 hours'], [24, '1 day'], [72, '3 days'], [168, '1 week'], [720, '30 days'], [8760, '1 year'], [0, 'For good']];
   let asking = null;
 
@@ -196,10 +196,144 @@
     draw();
   }
 
+  /* --------------------------------------------------------- the radar */
+  // kind: [the chip, what one is called, its picture]
+  const KINDS = { player: ['Players', 'Player', 'ped'], vehicle: ['Cars', 'Car', 'car'], ped: ['People', 'Person', 'ped'], door: ['Doors', 'Door', 'door'], object: ['Objects', 'Map object', 'box'], atm: ['ATMs', 'Cash machine', 'box'], pump: ['Pumps', 'Fuel pump', 'box'] };
+  const ALL = 1e5;      // metres: the whole map
+  const radar = { found: [], picked: null, off: new Set(['object']), range: 50, on: false };
+  const nice = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : (m < 10 ? m.toFixed(1) : Math.round(m)) + ' m');
+  const keyOf = (t) => `${t.setup ? 'lock' : t.kind}:${t.id}`;
+  // How far away it is, and at what angle from where the player looks.
+  function place(t, me) {
+    const x = t.x - me.x, y = t.y - me.y, h = (me.heading || 0) * Math.PI / 180;
+    const ahead = -x * Math.sin(h) + y * Math.cos(h), right = x * Math.cos(h) + y * Math.sin(h);
+    return { ...t, key: keyOf(t), d: Math.hypot(x, y, t.z - me.z), a: Math.atan2(right, ahead) };
+  }
+  const wordsOf = (t) => [t.name, t.sub, t.id, t.model, ...arr(t.facts).map((f) => f[1])].join(' ').toLowerCase();
+  const inRange = () => radar.found.filter((t) => t.d <= radar.range);
+  const dot = (kind) => el('i', 'dot k-' + kind);
+  function select(key) { radar.picked = key; draw(); }
+
+  function scope(list) {
+    const face = el('div', 'face', !off() && el('i', 'sweep'), ...[25, 50, 75].map((n) => { const r = el('i', 'ring'); r.style.inset = (50 - n / 2) + '%'; return r; }), el('i', 'cross'));
+    // The whole map is as wide as the farthest thing on it.
+    const wide = radar.range < ALL ? radar.range : Math.max(500, ...list.map((t) => t.d));
+    for (const t of list) {
+      const out = Math.min(1, t.d / wide) * 47, on = t.key === radar.picked;
+      const b = button(`blip k-${t.kind}${on ? ' on' : ''}`, () => select(t.key));
+      b.setAttribute('aria-label', t.name);
+      b.style.left = 50 + Math.sin(t.a) * out + '%'; b.style.top = 50 - Math.cos(t.a) * out + '%';
+      if (on) b.append(el('em', '', t.name));
+      face.append(b);
+    }
+    face.append(el('i', 'me'), el('u', 'n', nice(wide)), el('u', 'h', nice(wide / 2)));
+    return el('div', 'scope', face);
+  }
+
+  function copy(text) {
+    const old = () => {
+      const i = el('textarea'); i.value = text; document.body.append(i); i.select();
+      const ok = document.execCommand('copy'); i.remove();
+      toast(ok, ok ? 'Copied: ' + text : 'This PC would not copy it.');
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(true, 'Copied: ' + text), old); else old();
+  }
+  const spot = (t) => [t.x, t.y, t.z].map((n) => n.toFixed(2)).join(', ');
+
+  // One button. `name` is what the server calls it, and decides who sees it.
+  function power(name, label, art, press, { why, on } = {}) {
+    return can(name) && guard(button('tile low' + (HURTS.has(name) ? ' rose' : '') + (on ? ' on' : ''), press, icon('i-' + art), el('span', '', label)), off() ? 'You are off duty' : why || '');
+  }
+  function powers(t) {
+    const boxes = [], add = (title, list, cls) => { const l = list.filter(Boolean); if (l.length) { const s = sec(title, row(2, ...l)); if (cls) s.classList.add(cls); boxes.push(s); } };
+    const sure = (name, d, title, yes, text) => ask({ name, data: d, text, own: { small: 'Are you sure', title, yes } });
+    const mark = guard(button('tile low', () => post('mark', { x: t.x, y: t.y, z: t.z }), icon('i-mark'), el('span', '', 'Mark it')), off() && 'You are off duty');
+    if (t.kind === 'player') {
+      const p = arr(data.players).find((o) => o.id === t.id) || {}, above = t.above && 'They have your rank or a higher one';
+      const to = (name, q) => () => { const d = { target: t.id }; if (q || (lists.reason || {})[name]) ask({ name, data: d, who: t.name, ...q }); else act(name, d); };
+      add('Find them', [power('goto', 'Go there', 'goto', to('goto')), mark]);
+      add('On them', [
+        power('bring', 'Bring', 'bring', to('bring'), { why: above }), power('spectate', 'Watch', 'spectate', to('spectate'), { why: above }),
+        power('message', 'Message', 'message', to('message', { field: 'What do you want to say?' })), power('heal', 'Heal', 'heal', to('heal')),
+        power(p.frozen ? 'unfreeze' : 'freeze', p.frozen ? 'Let go' : 'Hold still', 'freeze', to(p.frozen ? 'unfreeze' : 'freeze'), { why: above, on: p.frozen }),
+        power('disarm', 'Take weapon', 'disarm', to('disarm'), { why: above }), power('godmode', 'God mode', 'godmode', to('godmode'), { why: above, on: p.godmode }),
+        button('tile low', () => { page = 'players'; pick(t.id); }, icon('i-ped'), el('span', '', 'All powers')),
+      ]);
+      return boxes;
+    }
+    const shared = t.kind === 'vehicle' || t.kind === 'ped', id = { id: t.id };
+    add('Find it', [power('radar_goto', 'Go there', 'goto', () => act('radar_goto', shared ? id : { x: t.x, y: t.y, z: t.z })), mark]);
+    if (t.kind === 'vehicle' && !t.game) {
+      const busy = t.driver && 'Somebody is driving it', full = t.inside && 'Somebody is in it';
+      add('On this car', [
+        power('radar_repair', 'Repair', 'car_repair', () => act('radar_repair', id), { why: busy }), power('radar_flip', 'Flip', 'car_flip', () => act('radar_flip', id), { why: full }),
+        power('radar_sit', 'Sit in it', 'car', () => act('radar_sit', id)),
+        t.driver && t.driver !== data.me && button('tile low', () => select('player:' + t.driver), icon('i-ped'), el('span', '', 'See the driver')),
+      ]);
+      add('Take it away', [t.owned && power('radar_home', 'Send home', 'garage', () => act('radar_home', id)), power('radar_remove', 'Remove', 'car_delete', () => sureRemove(t), { why: t.owned && 'Somebody owns it. Send it home instead' })], 'rose');
+    }
+    if (t.game) {
+      add("The game's own", [power('radar_clear', 'Remove', 'car_delete', () => act('radar_clear', id)), power('radar_street', 'Clear the street', 'broom', () => sure('radar_street', {}, 'Clear the street here?', 'Clear it',
+        `Takes away the game's own cars within ${data.radar.street} m of here, for everybody near. Players' cars stay.`))], 'rose');
+    }
+    if (t.kind === 'door') {
+      add('On this door', t.setup ? [power('radar_lock', t.locked ? 'Unlock' : 'Lock', t.locked ? 'unlock' : 'freeze', () => act('radar_lock', { id: t.id, locked: !t.locked })), power('doors_open', 'Change it', 'door', () => act('doors_open'))]
+        : [power('doors_open', 'Add this door', 'door', () => act('doors_open'))]);
+    }
+    if (['object', 'atm', 'pump'].includes(t.kind)) boxes.push(none("Part of the game's map. It can be found and copied, not moved or removed."));
+    return boxes;
+  }
+  function sureRemove(t) {
+    ask({ name: 'radar_remove', data: { id: t.id }, text: 'It goes for everybody. It is not a car that somebody owns.', own: { small: 'Are you sure', title: `Remove this ${t.name}?`, yes: 'Remove' } });
+  }
+
+  function radarPage() {
+    const far = data.radar.max || ALL, words = form.radar.trim().toLowerCase();
+    if (radar.range > far) radar.range = far;
+    const near = off() ? [] : inRange(), list = near.filter((t) => !radar.off.has(t.kind) && (!words || wordsOf(t).includes(words)));
+    const t = off() ? null : radar.found.find((x) => x.key === radar.picked);
+    const shows = (x) => [x.key, x.name, x.sub, x.tag, x.staff, nice(x.d), Math.round(x.a * 30)];
+    const who = t && t.kind === 'player' && arr(data.players).find((p) => p.id === t.id);
+    const counts = Object.keys(KINDS).map((k) => near.filter((x) => x.kind === k).length);
+    return [['radar', [radar.picked, radar.range, [...radar.off], far, list.map(shows), counts, off(), data.can, t && [t.locked, t.owned, t.driver, t.inside, t.above, t.facts, spot(t)], who && [who.frozen, who.godmode]], () => {
+      const steps = [...new Set([25, 50, 150, 500, ALL].filter((m) => m <= far).concat(far))].sort((a, b) => a - b);
+      const ranges = el('div', 'chips', ...steps.map((m) => button('chip' + (m === radar.range ? ' on' : ''), () => { radar.range = m; draw(); }, m === ALL ? 'Whole map' : m + ' m')));
+      const left = el('div', 'stack', sec('Around you', scope(list)), ranges, row(data.radar.all ? 2 : 1, guard(button('btn', () => post('radar', { on: true, again: true }), 'Look again'), off() && 'You are off duty'),
+        data.radar.all && guard(button('btn main', () => post('aim'), 'Aim at it'), off() && 'You are off duty')));
+      const kinds = el('div', 'chips', ...Object.entries(KINDS).map(([k, [label]], i) => counts[i] > 0 && button(`chip kind k-${k}${radar.off.has(k) ? ' no' : ''}`, () => { if (!radar.off.delete(k)) radar.off.add(k); draw(); }, dot(k), label, el('em', '', String(counts[i])))));
+      const lines = scroll(el('div', 'lines found', ...list.map((x) => button(`p k-${x.kind}${x.key === radar.picked ? ' on' : ''}`, () => select(x.key),
+        dot(x.kind), el('span', 'who', el('b', '', x.name), el('em', x.staff ? 'staff' : '', x.sub)), x.tag && el('span', 'mini', x.tag), el('span', 'no', nice(x.d))))), 'found');
+      if (!list.length && !off()) lines.append(none(near.length ? 'Nothing fits that.' : 'Nothing around you.'));
+      const mid = el('div', 'stack mid', sec(`Found (${list.length})`, kinds), input('radar', 'Name, plate, owner or id', { change: draw }), lines);
+      const right = el('div', 'stack', ...(t ? [
+        el('div', 'card k-' + t.kind, el('div', 'hex', icon('i-' + KINDS[t.kind][2])), el('div', 't', el('small', '', `// ${KINDS[t.kind][1]}, ${nice(t.d)}`), el('h2', '', t.name), el('p', '', t.sub))),
+        el('div', 'box facts2', ...[...arr(t.facts), ['Place', spot(t)]].map(([k, v]) => el('div', 'f', el('span', '', k), el('b', '', v)))),
+        row(3, button('btn', () => copy(String(t.id)), 'Copy id'), button('btn', () => copy(spot(t)), 'Copy place'), t.model && button('btn', () => copy(t.model), 'Copy model')),
+        ...powers(t)] : [none(off() ? 'The radar only works on duty, so nobody can use it to play.' : 'Press something on the radar or in the list.')]));
+      return el('div', 'fill radar', left, mid, right);
+    }]];
+  }
+  // The game only looks around while somebody sees it.
+  function watching() {
+    const on = open && page === 'radar' && !off();
+    if (on !== radar.on) { radar.on = on; if (open) post('radar', { on }); }
+  }
+  // What is in the crosshair, while the menu is away.
+  function sight(m) {
+    const box = $('#aim'); box.hidden = m.on !== true;
+    if (box.hidden) return;
+    const t = m.thing, k = (key, label, cls) => el('span', cls || '', el('kbd', '', key), label), car = t && t.kind === 'vehicle' && !t.game;
+    box.className = t ? 'k-' + t.kind : '';
+    box.replaceChildren(el('div', 'in2', el('i', 'hair'),
+      t && el('div', 'lab k-' + t.kind, el('small', '', `// ${KINDS[t.kind][1]}, ${nice(m.d || 0)}`), el('b', '', t.name), el('p', '', t.sub)),
+      el('div', 'keys', t && k('E', 'Pick it'), t && k('G', 'Go there'), car && can('radar_repair') && k('R', 'Repair'), car && can('radar_remove') && k('X', 'Remove', 'rose'), k('ESC', 'Back to the menu'))));
+  }
+
   /* --------------------------------------------------------- the pages */
   const PAGES = {
     overview: { label: 'Overview', has: () => true, make: overview },
     players: { label: 'Players', has: () => true, make: person },
+    radar: { label: 'Radar', has: () => !!data.radar, make: radarPage, wide: true },
     cars: { label: 'Cars', has: () => can('car_spawn'), make: cars },
     world: { label: 'World', has: () => can('world') && data.world, make: world, wide: true },
     server: { label: 'Server', has: () => can('announce') || can('restart') || can('ban'), make: server, wide: true },
@@ -473,13 +607,14 @@
       off() && ['off', 0, () => { const e = el('div', 'off', 'You are off duty. You can look, but nothing works.'); e.append(button('btn main', () => act('duty', { on: true }), 'Go on duty')); return e; }],
       ...PAGES[page].make(),
     ]);
+    watching();
   }
 
   function show(on) {
     open = on;
     document.body.classList.toggle('open', on);
     $('#stage').hidden = !on;
-    if (!on) { shutAsk(); $('#toasts').replaceChildren(); }
+    if (!on) { radar.on = false; shutAsk(); $('#toasts').replaceChildren(); }
   }
   function close() { show(false); post('close'); }
   const turn = (by) => { const p = pages(); page = p[(p.indexOf(page) + by + p.length) % p.length]; draw(); };
@@ -517,6 +652,22 @@
     },
     result(m) { toast(m.ok === true, String(m.text)); },
     close() { show(false); },
+    radar(m) {
+      radar.found = m.dark || !m.me ? [] : arr(m.found).filter((t) => t && KINDS[t.kind]).map((t) => place(t, m.me)).sort((a, b) => a.d - b.d);
+      if (page !== 'radar') return;
+      if (pressed) late = true; else draw();
+    },
+    aim: sight,
+    // Back from the crosshair, with what was picked there.
+    pick(m) {
+      page = 'radar';
+      if (m.thing) radar.picked = keyOf(m.thing);
+      const t = m.thing && radar.found.find((x) => x.key === radar.picked);
+      if (t && t.d > radar.range) radar.range = [150, 500, ALL].find((n) => n >= t.d) || ALL;
+      if (t) radar.off.delete(t.kind);
+      draw();
+      if (m.remove && t && can('radar_remove') && !off()) { if (t.owned) toast(false, 'Somebody owns it. Send it home instead.'); else sureRemove(t); }
+    },
   };
   addEventListener('message', (e) => { const m = e.data; if (m && Object.hasOwn(take, m.type)) take[m.type](m); });
 })();

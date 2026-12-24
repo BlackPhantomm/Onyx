@@ -163,12 +163,25 @@ test('cars somebody owns: given, brought, repaired, taken away, never deleted', 
 }));
 
 // A stand-in for Phantom Doorlock: its own tests have the real one with Onyx.
-const withDoorlock = to => {
-  change(to);
+const doorlock = to => {
   mkdirSync(join(to, 'phantomdoorlock'));
   writeFileSync(join(to, 'phantomdoorlock/resource.toml'), 'server_scripts = ["server.luau"]\n');
   writeFileSync(join(to, 'phantomdoorlock/server.luau'), `
 provide("GetStatus", function() return { doors = 1, locked = 1, unlocked = 0, used = 2, max = 256 } end)
+local door = { id = 7, name = "Front door", x = 0, y = 0, z = 0, locked = false, group = "Bank" }
+register_command("door_at", function(_, args)
+    door.x, door.y, door.z = tonumber(args[1]), tonumber(args[2]), tonumber(args[3])
+end)
+provide("GetDoors", function() return { door } end)
+provide("GetDoor", function(id) return if id == 7 then door else nil end)
+provide("SetDoorLocked", function(id, locked, source)
+    if door.held then
+        return false, "held"
+    end
+    door.locked = locked
+    print("LOCKED " .. tostring(locked) .. " by " .. tostring(source))
+    return true
+end)
 provide("OpenEditor", function(source)
     print("EDITOR " .. source)
     if source == 2 then
@@ -178,6 +191,7 @@ provide("OpenEditor", function(source)
 end)
 `);
 };
+const withDoorlock = to => { change(to); doorlock(to); };
 test('the door editor opens from the World page, for who may', () => withServer({ change: withDoorlock }, async s => {
   for (const n of ['Ann', 'Bob', 'Cid']) await s.join(n);
   await s.run('rank 1 admin'); await s.run('rank 2 admin'); await s.run('rank 3 mod'); await sleep(300);
@@ -252,5 +266,145 @@ test('garages and the impound lot: made, named, moved and removed', () => withSe
   await sleep(3500);
   const logs = (await s.sql("SELECT text FROM logs WHERE category = 'admin'")).map(l => l.text);
   for (const want of ['garage_remove ' + from[0], 'garage_make', 'car_free Bob']) assert.ok(logs.some(l => l.includes(want)), want + '\n' + logs.join('\n'));
+}));
+
+// The radar. Test bots have no street around them, so this makes one: `at <player> <x>`
+// puts somebody somewhere, `thing <json>` puts a car or a person of the game there, and
+// `look <player>` prints what that player's game is sent. Car 50 is Bob's own.
+const withRadar = to => {
+  change(to); doorlock(to);
+  writeFileSync(join(to, 'onyx_admin/server/first.luau'), `
+local real = { net = net, player = player, players = players, objects = objects, object = object, call = call }
+local heard, told, stands, things = {}, {}, {}, {}
+net = setmetatable({
+    on = function(name, f)
+        heard[name] = f
+        return real.net.on(name, f)
+    end,
+    emit = function(to, name, ...)
+        if name == "onyx_admin:found" then
+            told[to] = { ... }
+        elseif name == "onyx_admin:do" then
+            print("TASK " .. to .. " " .. json.encode(...))
+        end
+        return real.net.emit(to, name, ...)
+    end,
+}, { __index = real.net })
+local function placed(p)
+    if p then
+        p.zone, p.pos = 1, { x = stands[p.id] or 0, y = 0, z = 0 }
+    end
+    return p
+end
+player = function(id) return placed(real.player(id)) end
+players = function()
+    local list = real.players()
+    for _, p in list do placed(p) end
+    return list
+end
+object = function(id) return things[id] end
+objects = function()
+    local list = {}
+    for _, o in things do table.insert(list, o) end
+    return list
+end
+remove_object = function(id)
+    local was = things[id]
+    things[id] = nil
+    return was ~= nil
+end
+call = function(resource, name, a, ...)
+    local bobs = { id = 9, label = "Midnight Stanier", plate = "PHANTOM", owner_name = "Bob" }
+    if name == "GetCarByObject" then return if a == 50 then bobs else nil
+    elseif name == "GetCars" and resource == "onyx_cars" then return if a == 2 then { bobs } else {}
+    elseif name == "SendHome" then things[50] = nil return true, "Harbor Garage" end
+    return real.call(resource, name, a, ...)
+end
+register_command("at", function(_, args) stands[tonumber(args[1])] = tonumber(args[2]) end)
+register_command("thing", function(_, args)
+    local o = json.decode(table.concat(args, " "))
+    o.zone, o.model, o.heading, o.occupants, o.pos = 1, "0x3D45E1E69EC09232", 0, o.occupants or {}, { x = o.x, y = 0, z = 0 }
+    things[o.id] = o
+end)
+register_command("look", function(_, args)
+    local who = tonumber(args[1])
+    told[who] = nil
+    heard["onyx_admin:radar"](who)
+    print("LOOK " .. json.encode(told[who] or { "silence" }))
+end)
+`);
+  const manifest = join(to, 'onyx_admin/resource.toml');
+  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('"server/core.luau"', '"server/first.luau", "server/core.luau"'));
+};
+const look = (s, who) => s.run(`look ${who}`, /LOOK (.*)/).then(m => JSON.parse(m[1])[0]);
+const ids = seen => seen.found.map(t => `${t.kind} ${t.id}`);
+const street = async s => {
+  for (const n of ['Ann', 'Bob', 'Cid', 'Dee']) await s.join(n);
+  await s.run('rank 1 helper'); await s.run('rank 3 mod'); await s.run('rank 4 admin');
+  // Ann the helper at 0, Bob 10 m on, Cid the moderator and Dee the admin next to Ann.
+  for (const [who, x] of [[1, 0], [2, 10], [3, 1], [4, 2]]) await s.run(`at ${who} ${x}`);
+  const things = [{ id: 40, kind: 'vehicle', x: 20 }, { id: 41, kind: 'vehicle', x: 100 }, { id: 42, kind: 'vehicle', x: 900 }, { id: 43, kind: 'vehicle', x: 30, ambient: true, driving: true },
+    { id: 44, kind: 'ped', x: 25, ambient: true }, { id: 50, kind: 'vehicle', x: 12, fuel: 0.5, occupants: [{ player: 2, seat: -1 }] }];
+  for (const t of things) await s.run('thing ' + JSON.stringify(t));
+  await s.run('door_at 5 0 0'); await sleep(1800);
+};
+test('the radar: each rank sees and does what is theirs', () => withServer({ change: withRadar }, async s => {
+  await street(s);
+  // Off duty, and for somebody who isn't staff, nothing at all.
+  assert.equal(await look(s, 1), 'silence'); assert.equal(await look(s, 2), 'silence');
+  assert.equal((await as(s, 4, 'radar_remove', { id: 40 }))[0], false);
+  for (const who of [1, 3, 4]) assert.equal((await as(s, who, 'duty', { on: true }))[0], true);
+  const helper = await look(s, 1), mod = await look(s, 3), admin = await look(s, 4);
+  assert.deepEqual(ids(helper), ['player 3', 'player 4', 'player 2', 'vehicle 50', 'vehicle 40'], 'players and cars within 50 m, the nearest first');
+  assert.equal(helper.near, undefined);
+  assert.deepEqual([...ids(mod)].sort(), ['door 7', 'ped 44', 'player 1', 'player 2', 'player 4', 'vehicle 40', 'vehicle 41', 'vehicle 43', 'vehicle 50']);
+  assert.ok(ids(admin).includes('vehicle 42') && admin.near === 50);
+  const car = mod.found.find(t => t.id === 50);
+  assert.equal(car.name, 'Midnight Stanier'); assert.equal(car.driver, 2); assert.equal(car.owned, true); assert.ok(car.facts.some(f => f[1] === '50 %'));
+  assert.equal(mod.found.find(t => t.id === 4).above, true); assert.equal(mod.found.find(t => t.id === 1).above, undefined);
+  // The server looks again at what is asked for, whatever the page says.
+  assert.equal((await as(s, 1, 'radar_goto', { id: 40 }))[0], true);
+  assert.deepEqual(await as(s, 1, 'radar_goto', { id: 41 }), [false, 'That is too far away.']);
+  assert.deepEqual(await as(s, 1, 'radar_goto', { id: 44 }), [false, 'That is too far away.']);
+  assert.equal((await as(s, 1, 'radar_goto', { x: 5, y: 0, z: 0 }))[0], false);
+  assert.equal((await as(s, 3, 'radar_goto', { x: 5, y: 0, z: 0 }))[0], true);
+  assert.deepEqual(await as(s, 3, 'radar_goto', { x: 5000, y: 0, z: 0 }), [false, 'That is too far away.']);
+  assert.deepEqual(await as(s, 3, 'radar_goto', { x: 'a', y: 0, z: 0 }), [false, "That isn't a place."]);
+  for (const id of [99, -1, 1.5, '40', null, { a: 1 }]) assert.equal((await as(s, 4, 'radar_remove', { id }))[0], false, String(id));
+  // A helper has no car powers, a moderator none over the game's own.
+  assert.equal((await as(s, 1, 'radar_remove', { id: 40 }))[0], false); assert.equal((await as(s, 1, 'radar_repair', { id: 40 }))[0], false);
+  for (const [name, d] of [['radar_clear', { id: 43 }], ['radar_street', {}], ['radar_lock', { id: 7, locked: true }]]) assert.equal((await as(s, 3, name, d))[0], false, name);
+  // Off duty again: the last picture goes away too.
+  await as(s, 4, 'duty', { on: false }); assert.equal(await look(s, 4), 'silence');
+}));
+
+test('the radar: cars, the street and doors', () => withServer({ change: withRadar }, async s => {
+  await street(s);
+  for (const who of [3, 4]) await as(s, who, 'duty', { on: true });
+  assert.deepEqual(await as(s, 3, 'radar_repair', { id: 50 }), [false, 'Somebody is in that car.']);
+  assert.deepEqual(await as(s, 3, 'radar_repair', { id: 43 }), [false, "That is the game's own car."]);
+  assert.match((await s.run('as 3 radar_repair {"id":40}', /TASK 3 (.*)/))[1], /"kind":"radar_repair"/);
+  const seat = JSON.parse((await s.run('as 3 radar_sit {"id":50}', /TASK 3 (.*)/))[1]); assert.equal(seat.seat, 0, 'next to the driver');
+  // Somebody's own car is never deleted, only sent home.
+  assert.deepEqual(await as(s, 4, 'radar_remove', { id: 50 }), [false, 'Bob owns that Midnight Stanier. Send it home instead.']);
+  await s.run('rank 2 admin'); await sleep(300);
+  assert.equal((await as(s, 3, 'radar_home', { id: 50 }))[0], false, 'a car of a higher rank');
+  assert.equal((await as(s, 3, 'radar_home', { id: 40 }))[1], 'Nobody owns that car.');
+  assert.equal((await as(s, 4, 'radar_home', { id: 50 }))[0], false, 'a car of the same rank');
+  await s.run('thing ' + JSON.stringify({ id: 45, kind: 'vehicle', x: 22, occupants: [{ player: 2, seat: 0 }] }));
+  assert.equal((await as(s, 4, 'radar_remove', { id: 45 }))[0], false, 'somebody of the same rank sits in it');
+  assert.deepEqual(await as(s, 3, 'radar_remove', { id: 40 }), [true, 'The car is gone.']);
+  assert.deepEqual(await as(s, 3, 'radar_remove', { id: 40 }), [false, 'That is gone.']);
+  // The game's own.
+  assert.equal((await as(s, 4, 'radar_clear', { id: 41 }))[0], false);
+  for (const id of [43, 44]) assert.deepEqual(await as(s, 4, 'radar_clear', { id }), [true, 'Gone.']);
+  assert.deepEqual(await as(s, 4, 'radar_street'), [true, 'The street is clear for 30 m.']);
+  // Doors that Phantom Doorlock keeps, near by only.
+  await s.run('as 4 radar_lock {"id":7,"locked":true}', /LOCKED true by 4/);
+  assert.equal((await as(s, 4, 'radar_lock', { id: 8, locked: true }))[0], false);
+  await s.run('door_at 60 0 0'); assert.deepEqual(await as(s, 4, 'radar_lock', { id: 7, locked: false }), [false, 'That is too far away.']);
+  await sleep(3500);
+  const logs = (await s.sql("SELECT text FROM logs WHERE category = 'admin'")).map(l => l.text);
+  for (const want of ['radar_remove', 'radar_clear', 'radar_street', 'radar_lock Front door']) assert.ok(logs.some(l => l.includes(want)), want + '\n' + logs.join('\n'));
 }));
 });

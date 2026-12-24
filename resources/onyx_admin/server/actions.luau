@@ -24,6 +24,8 @@ local function ask(target, kind, data, by)
     net.emit(target, "onyx_admin:do", data)
 end
 
+Admin.ask = ask
+
 local function answer(a, ok, text)
     if a.by and a.by ~= 0 and player(a.by) then
         net.emit(a.by, "onyx_admin:result", { ok = ok, text = text })
@@ -63,6 +65,7 @@ end
 
 function Admin.dropPowers(source)
     local state = Admin.state(source)
+    net.emit(source, "onyx_admin:found", false)     -- the radar goes dark
     if state.godmode then
         state.godmode = nil
         anticheat.exempt(source, false)
@@ -157,6 +160,7 @@ local function place(source)
     local pos = p and p.pos
     return pos and { x = pos.x, y = pos.y, z = pos.z }, p and p.zone
 end
+Admin.place = place
 
 actions["goto"] = {
     what = "goto", target = true,
@@ -440,6 +444,7 @@ local CAR_SAYS = {
 local function carSays(why)
     return CAR_SAYS[why] or `Not done: {why or "the car script isn't running"}.`
 end
+Admin.carSays = carSays
 
 -- "a Benson", "an Ambulance"
 local function a(label)
