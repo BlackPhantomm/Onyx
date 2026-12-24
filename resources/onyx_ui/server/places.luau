@@ -236,7 +236,9 @@ end)
 Onyx.OnPlayerLoaded(changed)
 Onyx.OnJobChanged(changed)
 on("player_left", function(p)
-    games[p.id], used[p.id], aimed[p.id] = nil, nil, nil
+    if type(p) == "table" and p.id then
+        games[p.id], used[p.id], aimed[p.id] = nil, nil, nil
+    end
 end)
 
 -- The kinds ------------------------------------------------------------------------------

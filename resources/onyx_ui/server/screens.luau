@@ -349,7 +349,10 @@ local function gone(source)
 end
 on("onyx:playerLeft", gone)
 on("player_left", function(p)
-    gone(p.id)
+    -- Any script can send an event with this name, with nothing in it.
+    if type(p) == "table" and p.id then
+        gone(p.id)
+    end
 end)
 
 provide("Menu", Screens.menu)
