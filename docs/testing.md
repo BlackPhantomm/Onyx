@@ -27,6 +27,12 @@ together are in its repo: `tests/onyx.test.mjs`.
 `tests/doors.test.mjs` needs Phantom Doorlock in the same way: `DOORLOCK=<its phantomdoorlock
 folder>`.
 
+`tests/xel_scripts.test.mjs` runs scripts written for XEL on Onyx alone, with `extras/xel_core`
+answering them. It needs XEL's own scripts: `XEL=<the resources folder of XEL>`, and for the
+checks with items `INVENTORY=` as above. Without `XEL` all of its checks are skipped, without
+`INVENTORY` the ones with items. What those checks share is in `tests/xel_kit.mjs`. The check of
+`Exchange` in `tests/go_between.test.mjs` needs `INVENTORY=` too.
+
 Five of the files don't need the server:
 
 - `tests/page.test.mjs`, `tests/characters_page.test.mjs`, `tests/cars_page.test.mjs` and
