@@ -1,0 +1,53 @@
+# XEL scripts on Onyx alone
+
+The design of chunk 7. **Being built.** The pictures are mockups.
+
+![A prompt, notices and progress](xel-scripts-screen.jpg)
+![A menu and a form](xel-scripts-menu.jpg)
+![Places for admins](xel-scripts-places.jpg)
+![How it fits](xel-scripts-how.jpg)
+
+## What it's for
+A script made for XEL runs on a server that only has Onyx, with not a line changed in it. Onyx is a
+framework of its own that people build on, and it also takes the scripts that are already out there.
+It isn't here to push XEL out. A server with the real XEL is a later chunk, docs/xel.md.
+
+## How it works
+- **A stand-in.** XEL scripts look for a resource called `xel_core`. Ours, in `extras/xel_core`, answers
+  them and passes everything on to Onyx. It's written from scratch and holds none of XEL's code. It's
+  in `extras` so nobody puts it over a real XEL by accident. The two can't run together.
+- **One of everything.** Money, jobs, gangs, items and characters stay Onyx's. The stand-in keeps no
+  second copy, so Onyx scripts and XEL scripts always see the same.
+- **Permissions stay.** The stand-in asks in the name of the real script, and Onyx checks and logs that
+  name: `onyx allow xel_shops money items`. Only resources listed in `config/access.luau` may ask for
+  another script. The name comes from the server itself, so a script can't pretend to be another one.
+- **Onyx's own screens.** The prompt, notices, menu, form, yes/no and progress bar are Onyx's, and any
+  Onyx script can use them too. QBCore scripts get the same ones later.
+- **Places.** Admins put a script's counters, desks and stands on the map with `/place`.
+- **What it can't do yet, it says.** The script gets a reason and the console one line, such as
+  "xel_garage asked for vehicle.store, which Onyx can't do for XEL scripts yet."
+
+## Who is who
+| XEL scripts ask for | They get |
+|---|---|
+| Citizen id | An 8-character id that belongs to the Onyx character |
+| Cash and bank | Onyx's |
+| Dirty money | Always 0, and it can't be given, unless the server adds a `dirty` account |
+| Group | The Onyx staff rank |
+| Script data | Saved with the Onyx character |
+
+Only players who are playing can be changed. For somebody who left, the script hears `offline`.
+
+## In steps, each tried with real XEL scripts
+1. **7a**: players, money, jobs, gangs, items, buying, script data, the screens, places and commands.
+   Tried with XEL's template, dice, robbery, driving school and shop shelves.
+2. **7b**: shared job accounts and job menus (fishing, delivery, taxi, repair, mechanic).
+3. **7c**: cars and what's left (garage, fuel, keys, banking).
+
+## Other ways, and why not
+- **Changing every script, or its copy of XEL's SDK**: then nobody can update them, and it has to be
+  done again for each one.
+- **Running XEL next to Onyx**: a good way too, but that needs XEL. It's a later chunk.
+
+## Not in this chunk
+Moving saved XEL data over, houses and phones, the all-in-one HUD.

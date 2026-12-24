@@ -27,11 +27,11 @@ Radar: if things sit where they should on it, aiming, repair, flip and sit in (t
 - Gangs: no pay or duty, bosses can't invite yet. The all-in-one HUD waits until asked for.
 - Doors stay Phantom Doorlock's: one door script, Onyx only says who somebody is. A player on a door is their character. Needs `empty_world = true`, 256 doors at most.
 - Radar: on duty only. Helper 50 m, mod 150 m, admin the whole map. An owned car is only sent home. Doorlock's own finder stays look and copy. Map objects can't be moved.
-- With XEL on the server, XEL keeps money, items, jobs and characters. Gangs and owned cars are off until chunk 7.
+- With XEL on the server, XEL keeps money, items, jobs and characters. Gangs and owned cars are off until chunk 9.
 - Owned cars belong to the character and are never deleted. Wreck 10 min, one of one 60.
 - Left empty 10 minutes outside a garage: towed, $250. After a restart it is in its garage, free. Numbered cars: never more than `count`. No selling between players yet.
 - Ranks come from the server's permissions, `onyx.rank.<name>`, never from names. Admin and up: garages, giving or taking a car, finishing a repair, freeing one. Mod: bringing one, sending it home.
 - One car resource with sections. QBCore, then Qbox, ESX only if asked. Pages: map-table look, 1600x900 scaled, teal #2ee6c8, amber #ffb547, rose #ff5d7d.
 
 ## Chunks, in order
-7. XEL: scripts written once work on both. Design: docs/xel.md, not built yet. 8. QBCore scripts, then Qbox. 9. Settings panel in the game, 10. starter script, docs, release
+7. XEL scripts on Onyx alone, nothing changed in them. Design: docs/xel-scripts.md. 7a basics, screens and places (being built), 7b shared job accounts and job menus, 7c cars and the rest. 8. QBCore scripts, then Qbox. 9. Onyx next to the real XEL (docs/xel.md). 10. Settings panel in the game, 11. starter script, docs, release
