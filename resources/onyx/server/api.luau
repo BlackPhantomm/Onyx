@@ -283,3 +283,8 @@ for name, fn in Api do
     provide(name, fn)
 end
 provide("As", as)
+
+-- Whether a script may do that: the one asking, or the one named.
+provide("IsGoBetween", function(script)
+    return table.find(Config.access.go_betweens, script or invoking()) ~= nil
+end)

@@ -277,6 +277,14 @@ function Places.register(name, def, fn)
     if not fields then
         return nil, "bad_value"
     end
+    -- A stand-in for another framework registers for the script it answers. Only one that
+    -- Onyx lists is believed (config/access.luau).
+    if def.by ~= nil and call("onyx", "IsGoBetween", by) == true then
+        if not plain(def.by, 64) then
+            return nil, "bad_value"
+        end
+        by = def.by
+    end
     local older = kinds[name]
     if older and older.by ~= by and runs(older.by) then
         return nil, "taken"

@@ -640,6 +640,7 @@ end
 -- One script asking for another one.
 function steps.asno(name)
     refuses("not_allowed", call("onyx", "As", "onyx_admin", "AddMoney", byName(name).source, "cash", 5, "x"))
+    same(call("onyx", "IsGoBetween"), false, "on the list")
     same(byName(name):GetMoney("cash"), 500, "cash")
 end
 
@@ -650,6 +651,8 @@ function steps.asask(name)
     refuses("no_such_function", call("onyx", "As", "some_shop", "Nope", source))
     refuses("no_such_function", call("onyx", "As", "some_shop", "As", "onyx_admin", "GetRank", source))
     refuses("bad_script", call("onyx", "As", "", "GetRank", source))
+    same(call("onyx", "IsGoBetween"), true, "on the list")
+    same(call("onyx", "IsGoBetween", "onyx_admin"), false, "another one on the list")
     same(call("onyx", "As", "some_shop", "GetMoney", source, "cash"), 500, "reading")
 end
 

@@ -1,6 +1,7 @@
 // Places on the map: scripts say what kinds there are, admins put them down with /place,
 // and a script hears who uses one. The game side is client_ui.luau.
 import assert from 'node:assert/strict';
+import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { root, sleep, uiProbe, withServer } from './harness.mjs';
@@ -251,4 +252,22 @@ test('somebody who is no admin any more can\'t go on with an open menu', () => o
   const from = await pick(s, id, 1); await sleep(300);
   assert.equal(s.lines.slice(from).find(l => l.includes(' SENT ask ')), undefined);
 }));
+test('a stand-in for another framework registers a kind for the script it answers', async () => {
+  const two = { extra: [[join(root, 'tests/resources/place_two'), 'place_two']] };
+  const go = to => { uiProbe(to); appendFileSync(join(to, 'onyx/config/access.luau'), '\nConfig.access.go_betweens = { "place_two" }\n'); };
+  // Anyone else saying a name is not believed: the kind is its own.
+  await on(async s => {
+    assert.match((await s.run('two bank onyx_test', /TWO (.*)/))[1], /true/);
+    assert.equal((await kind(s, 'bank', SHOP))[1], 'taken');
+  }, two);
+  await withServer({ change: go, ...two }, async s => {
+    assert.match((await s.run('two bank onyx_test', /TWO (.*)/))[1], /true/);
+    assert.deepEqual(await kind(s, 'bank', SHOP), [true]);
+    assert.match((await s.run('two bank place_two', /TWO (.*)/))[1], /"taken"/);
+    assert.match((await s.run('two cafe a.b', /TWO (.*)/))[1], /"bad_value"/);
+    // A script that isn't running holds nothing.
+    assert.match((await s.run('two cafe not_here', /TWO (.*)/))[1], /true/);
+    assert.deepEqual(await kind(s, 'cafe', SHOP), [true]);
+  });
+});
 });
