@@ -160,8 +160,40 @@ if SERVER then
         return Onyx.Log(category, text, self.source, data)
     end
 
-    function Player:Notify(text)
-        notice(self.source, text)
+    -- kind: "info", "success", "warning" or "error"; ms: how long it stays.
+    function Player:Notify(text, kind, ms)
+        if not call("onyx_ui", "Notify", self.source, text, kind, ms) then
+            notice(self.source, text)
+        end
+    end
+
+    -- The shared screens of onyx_ui. fn hears what the player chose, later, and may not
+    -- wait. Without onyx_ui: nil and the reason.
+    -- { title, subtitle, items = { { label, description, right, disabled, value } }, back,
+    --   near = { x, y, z }, reach }: fn(row, value), fn("back") or fn(nil).
+    function Player:Menu(def, fn)
+        return call("onyx_ui", "Menu", self.source, def, fn)
+    end
+
+    -- { title, text, fields = { { name, label, type, required, default, min, max, options } } }:
+    -- fn(values) or fn(nil).
+    function Player:Form(def, fn)
+        return call("onyx_ui", "Form", self.source, def, fn)
+    end
+
+    -- { title, text, yes, no }: fn(true) or fn(false).
+    function Player:Confirm(def, fn)
+        return call("onyx_ui", "Confirm", self.source, def, fn)
+    end
+
+    -- { label, ms, stop }: fn(true) when it is done, fn(false) when it was broken off.
+    function Player:Progress(def, fn)
+        return call("onyx_ui", "Progress", self.source, def, fn)
+    end
+
+    -- Closes what this script has open with them.
+    function Player:Close()
+        return call("onyx_ui", "Close", self.source)
     end
 
     function Onyx.IsReady()

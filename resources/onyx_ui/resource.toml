@@ -1,0 +1,7 @@
+description = "Onyx screens: menus, forms, questions, progress and notices for every script, and the places on the map. Created by BlckPhantom"
+version = "0.1.0"
+dependencies = ["onyx"]
+server_scripts = ["onyx.luau", "server/screens.luau"]
+client_scripts = ["client.luau"]
+ui_page = "ui/index.html"
+files = ["ui/index.html", "ui/style.css", "ui/app.js"]

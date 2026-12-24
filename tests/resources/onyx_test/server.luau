@@ -815,3 +815,15 @@ register_command("t", function(source, args)
     local ok, err = pcall(steps[args[1]], args[2], args[3])
     print(ok and `PASS {args[1]}` or `FAIL {args[1]}: {err}`)
 end)
+-- `ui 1 Menu {"title":"Shop"}` asks player 1 through the SDK and prints what comes back.
+register_command("ui", function(_, args, raw)
+    local def = json.decode(string.match(raw, "^ui %S+ %S+ (.+)$") or "null")
+    local p = Onyx.GetPlayer(tonumber(args[1]))
+    if args[2] == "Notify" then
+        return print("ASKED", json.encode({ p:Notify(table.unpack(def)) }))
+    end
+    local ok, why = p[args[2]](p, def, function(...)
+        print(`GOT {args[2]} {json.encode({ ... })} of {select("#", ...)}`)
+    end)
+    print(`ASKED {ok} {why}`)
+end)

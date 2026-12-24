@@ -24,7 +24,7 @@ export class Server {
     this.bots = [];
     const to = join(this.dir, 'resources');
     mkdirSync(to);
-    for (const name of ['onyx', 'onyx_cars', 'onyx_example', 'onyx_admin', 'onyx_characters', 'onyx_stores']) cpSync(join(root, 'resources', name), join(to, name), { recursive: true });
+    for (const name of ['onyx', 'onyx_cars', 'onyx_example', 'onyx_admin', 'onyx_characters', 'onyx_stores', 'onyx_ui']) cpSync(join(root, 'resources', name), join(to, name), { recursive: true });
     for (const name of ['onyx_test', 'onyx_fivem']) cpSync(join(here, 'resources', name), join(to, name), { recursive: true });
     cpSync(join(root, 'resources/onyx/sdk/onyx.luau'), join(to, 'onyx_test/onyx.luau'));
     for (const [from, name] of extra) cpSync(from, join(to, name), { recursive: true });
