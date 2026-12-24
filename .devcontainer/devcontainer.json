@@ -4,15 +4,56 @@
   "customizations": {
     "codespaces": {
       "repositories": {
-        "BlackPhantomm/Phantom-Inventory": { "permissions": { "contents": "write" } },
-        "BlackPhantomm/Phantom-Doorlock": { "permissions": { "contents": "write" } },
-        "BlackPhantomm/PhantomFuel": { "permissions": { "contents": "write" } },
-        "BlackPhantomm/Phantom-Postal": { "permissions": { "contents": "write" } },
-        "BlackPhantomm/Phantom-Weather": { "permissions": { "contents": "write" } },
-        "BlackPhantomm/Phantom-Protocol": { "permissions": { "contents": "write" } },
-        "BlackPhantomm/Phantom-AFK-Kicker": { "permissions": { "contents": "write" } },
-        "BlackPhantomm/StaffLog": { "permissions": { "contents": "write" } },
-        "BlackPhantomm/ServerPulse": { "permissions": { "contents": "write" } }
+        "BlackPhantomm/Phantom-Inventory": {
+          "permissions": {
+            "contents": "write"
+          }
+        },
+        "BlackPhantomm/Phantom-Doorlock": {
+          "permissions": {
+            "contents": "write"
+          }
+        },
+        "BlackPhantomm/PhantomFuel": {
+          "permissions": {
+            "contents": "write"
+          }
+        },
+        "BlackPhantomm/Phantom-Postal": {
+          "permissions": {
+            "contents": "write"
+          }
+        },
+        "BlackPhantomm/Phantom-Weather": {
+          "permissions": {
+            "contents": "write"
+          }
+        },
+        "BlackPhantomm/Phantom-Protocol": {
+          "permissions": {
+            "contents": "write"
+          }
+        },
+        "BlackPhantomm/Phantom-AFK-Kicker": {
+          "permissions": {
+            "contents": "write"
+          }
+        },
+        "BlackPhantomm/StaffLog": {
+          "permissions": {
+            "contents": "write"
+          }
+        },
+        "BlackPhantomm/ServerPulse": {
+          "permissions": {
+            "contents": "write"
+          }
+        },
+        "BlackPhantomm/Onyx-MiniGames": {
+          "permissions": {
+            "contents": "write"
+          }
+        }
       }
     },
     "vscode": {
