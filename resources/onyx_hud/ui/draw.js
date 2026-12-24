@@ -108,11 +108,14 @@ function gauge(o, s, kind) {
   const line = o.shape === 'line', shape = SHAPES[o.shape], d = shape.open, c = o.color;
   const [unit, max, step] = kind === 'boat' ? ['KNOTS', 80, 10] : s.metric ? ['KM/H', 280, 40] : ['MPH', 160, 20];
   let ticks = '';
+  const spot = (v) => { const p = along(d, v / max), r = o.w / 2 + 24; return [p.x + p.nx * r, p.y + p.ny * r + 4]; };
+  // Around a sharp corner the last numbers would run into each other.
+  const crowded = (v) => [0, max].some((end) => v !== end && Math.abs(spot(v)[0] - spot(end)[0]) < 27 && Math.abs(spot(v)[1] - spot(end)[1]) < 13);
   for (let v = 0; v <= max; v += step / 4) {
     const p = along(d, v / max), big = v % step === 0, a = o.w / 2 + 4, b = a + (big ? 9 : 4);
     const at = (r) => `${(p.x + p.nx * r).toFixed(1)} ${(p.y + p.ny * r).toFixed(1)}`;
     ticks += `<path d="M${at(a)}L${at(b)}" stroke="#fff" stroke-width="${big ? 2.2 : 1.2}" stroke-opacity="${big ? 0.9 : 0.45}"/>`;
-    if (big && !line) ticks += words((p.x + p.nx * (b + 11)).toFixed(1), (p.y + p.ny * (b + 11) + 4).toFixed(1), 12, v, 'middle', 'opacity=".75"');
+    if (big && !line && !crowded(v)) ticks += words(...spot(v).map((n) => n.toFixed(1)), 12, v, 'middle', 'opacity=".75"');
   }
   let inner = '';
   if (!line) {
@@ -120,9 +123,10 @@ function gauge(o, s, kind) {
     inner = `<clipPath id="${id}"><path d="${shape.shut}"/></clipPath><path d="${shape.shut}" fill="${DARK}" fill-opacity=".5"/><g clip-path="url(#${id})"><path data-spin d="${HILL}" fill="none" stroke="${c}" stroke-opacity=".13"/></g>`;
   }
   const side = (value, x, y, size, name) => `<g data-if="${value}">${icon(name, x, y, size)}</g>`;
+  const low = o.shape === 'soft' || o.shape === 'cut' ? 120 : 96;   // under the side lines, not on them
   const outer = line
     ? `<g transform="translate(0 16)"><g data-if="fuel">${rail(d, 4, 0, 47)}${filled(d, c, 4, o.glow * 0.6, 'fuel', 0, 47)}</g><g data-if="body">${rail(d, 4, 53, 47)}${filled(d, c, 4, o.glow * 0.6, 'body', 53, 47)}</g></g>${side('fuel', -142, 86, 17, 'fuel')}${side('body', 142, 86, 17, 'car')}`
-    : `<g transform="scale(1.17)"><g data-if="fuel">${rail(d, 4, 6, 28)}${filled(d, c, 4, o.glow * 0.6, 'fuel', 6, 28)}</g><g data-if="body">${rail(d, 4, 66, 28)}${filled(d, c, 4, o.glow * 0.6, 'body', 94, -28)}</g></g>${side('fuel', -104, 96, 18, 'fuel')}${side('body', 104, 96, 18, 'car')}`;
+    : `<g transform="scale(1.17)"><g data-if="fuel">${rail(d, 4, 6, 28)}${filled(d, c, 4, o.glow * 0.6, 'fuel', 6, 28)}</g><g data-if="body">${rail(d, 4, 66, 28)}${filled(d, c, 4, o.glow * 0.6, 'body', 94, -28)}</g></g>${side('fuel', -104, low, 18, 'fuel')}${side('body', 104, low, 18, 'car')}`;
   const lamps = kind === 'boat' ? s.lamps.filter((l) => l.name === 'engine') : s.lamps;
   const row = lamps.map((l, i) => `<g data-lamp="${safe(l.name)}">${icon(l.icon, (line ? -144 + i * 26 : (i - (lamps.length - 1) / 2) * 26), line ? 16 : 78, 17, l.color || c)}</g>`).join('');
   // How far a bike leans, only when that is known.
