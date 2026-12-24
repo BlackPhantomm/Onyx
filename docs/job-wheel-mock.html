@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Onyx job menu: the wheel (mockup)</title>
+<style>
+/* Picture only: a DIN-like stand-in under the real name, so the real font stack is used as it is. */
+@font-face { font-family: "Bahnschrift"; font-weight: 500; src: url(fonts/din-500.woff2) format("woff2"); }
+@font-face { font-family: "Bahnschrift"; font-weight: 600; src: url(fonts/din-600.woff2) format("woff2"); }
+@font-face { font-family: "Bahnschrift"; font-weight: 700; src: url(fonts/din-700.woff2) format("woff2"); }
+@font-face { font-family: "Bahnschrift"; font-weight: 800; src: url(fonts/din-800.woff2) format("woff2"); }
+@font-face { font-family: "Cascadia Code"; font-weight: 100 800; src: url(fonts/mono.woff2) format("woff2"); }
+
+/* Onyx's own tokens (resources/onyx_ui/ui/style.css). Violet and green complete the closed list of job tints. */
+:root {
+  --teal: #2ee6c8; --amber: #ffb547; --rose: #ff5d7d; --blue: #8fb7ff; --violet: #b79bff; --green: #7be08a;
+  --text: #e9f3f1; --muted: #93a9a6; --ink: #03110e;
+  --font: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", "Inter", system-ui, sans-serif;
+  --mono: "Cascadia Code", "JetBrains Mono", "SF Mono", Consolas, monospace;
+  --a: var(--teal);
+  --quiet: #b9c9c6;
+  color: var(--text); font: 600 17px/20px var(--font);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #0b0c10; overflow: hidden; width: 100%; height: 100%; user-select: none; }
+i, em, u { font-style: normal; text-decoration: none; }
+
+#stage { position: fixed; left: 0; top: 0; width: 1600px; height: 900px; }
+#stage[data-tone="blue"] { --a: var(--blue); }
+#stage[data-tone="rose"] { --a: var(--rose); }
+#stage[data-tone="violet"] { --a: var(--violet); }
+#stage[data-tone="green"] { --a: var(--green); }
+
+/* The game stays visible, only dimmed: darkest under the ring and the two label columns. */
+#shade { position: absolute; inset: 0; background: radial-gradient(ellipse 880px 500px at 50% 48.5%, rgba(2, 8, 9, .9), rgba(2, 8, 9, .86) 58%, rgba(2, 8, 9, .56)); }
+#ring { position: absolute; inset: 0; width: 1600px; height: 900px; overflow: visible; }
+
+/* ------------------------------------------------------- the ring: three line weights, 1, 2 and 4 px */
+.rail { fill: none; stroke: rgba(233, 243, 241, .16); stroke-width: 1; }
+.track { fill: rgba(5, 15, 17, .5); stroke: rgba(233, 243, 241, .1); stroke-width: 1; }
+.arcl { fill: none; stroke-width: 2; }
+.arcl.job { stroke: var(--a); }
+.arcl.all { stroke: var(--muted); }
+.hubdisc { fill: rgba(3, 11, 13, .95); stroke: rgba(233, 243, 241, .24); stroke-width: 1; }
+.wedge > path { fill: rgba(5, 15, 17, .92); stroke: rgba(233, 243, 241, .26); stroke-width: 1; }
+.wedge .ico { color: rgba(233, 243, 241, .86); }
+.wedge text { font: 800 17px var(--font); fill: var(--text); text-anchor: middle; dominant-baseline: central; }
+.wedge.no .ico, .wedge.no text { opacity: .36; }
+.wedge.no > path { stroke: rgba(233, 243, 241, .16); }
+.offduty { opacity: .4; }
+.wedge.on > path { fill: var(--a); stroke: none; filter: drop-shadow(0 0 12px color-mix(in srgb, var(--a) 70%, transparent)); }
+.wedge.on .ico { color: var(--ink); }
+.wedge.on text { fill: var(--ink); }
+.ico { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+.ico * { vector-effect: non-scaling-stroke; }
+.ico .f { fill: currentColor; stroke: none; }
+.bridge { stroke: var(--a); stroke-width: 4; }
+.lead { fill: none; stroke: rgba(233, 243, 241, .6); stroke-width: 1; }
+.dot { fill: rgba(233, 243, 241, .85); }
+.lead.on { stroke: var(--a); stroke-width: 2; }
+
+/* ------------------------------------------------------- the hub: one sentence for the lit action */
+#hub { position: absolute; width: 248px; height: 248px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+#hub .act { max-width: 178px; font: 600 14px/18px var(--mono); color: var(--a); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lock { position: relative; margin: 7px 0 7px; padding: 4px 13px 4px; }
+.lock::before, .lock::after { content: ""; position: absolute; width: 12px; height: 12px; border: 2px solid var(--a); }
+.lock::before { left: 0; top: 0; border-right: 0; border-bottom: 0; }
+.lock::after { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+.lock b { display: block; max-width: 192px; font: 700 30px/36px var(--font); letter-spacing: .01em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lock.none b { color: var(--amber); }
+.lock.none::before, .lock.none::after { border-color: var(--amber); }
+#hub .kind { display: flex; align-items: center; gap: 7px; max-width: 200px; font: 600 14px/18px var(--mono); color: var(--quiet); }
+#hub .kind svg { flex: none; }
+#hub .note { margin-top: 3px; font: 600 14px/18px var(--mono); color: var(--text); }
+#hub .next { display: flex; align-items: center; gap: 8px; margin-top: 14px; font: 600 15px/20px var(--font); color: var(--text); white-space: nowrap; }
+#hub .next b { display: inline-block; max-width: 112px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; font-weight: 600; }
+#hub .far { margin-top: 5px; font: 600 14px/18px var(--mono); color: var(--muted); }
+
+/* One key cap everywhere: the house cut corner. Neutral at rest, solid tint only on the lit action. */
+.k, .kc { flex: none; position: relative; display: grid; place-items: center; color: var(--text); background: color-mix(in srgb, var(--text) 22%, #06100f); }
+.k { width: 32px; height: 32px; font: 800 17px/1 var(--font); clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px)); }
+.kc { height: 24px; min-width: 24px; padding: 0 7px; font: 800 14px/1 var(--mono); clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px)); }
+.k span { position: relative; }
+
+/* ------------------------------------------------------- the name of each arc, docked on its pole */
+.pan { position: absolute; background: linear-gradient(110deg, color-mix(in srgb, var(--a) 14%, rgba(5, 17, 18, .96)), rgba(5, 13, 15, .95)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 26%, transparent); }
+.pan::before, .pan::after { content: ""; position: absolute; width: 16px; height: 16px; border: 2px solid var(--a); pointer-events: none; }
+.pan::before { left: 0; top: 0; border-right: 0; border-bottom: 0; }
+.pan::after { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+#head { left: 50%; transform: translateX(-50%); width: max-content; max-width: 520px; padding: 10px 14px 10px 18px; }
+#head .line { display: flex; align-items: center; gap: 14px; height: 28px; }
+#head h2 { max-width: 210px; font: 700 22px/28px var(--font); letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#head .sub { max-width: 150px; font: 600 14px/28px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.duty { flex: none; margin-left: 4px; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px 0 10px; font: 800 14px/1 var(--mono); color: var(--a); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 55%, transparent); clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px)); background: color-mix(in srgb, var(--a) 12%, transparent); }
+.duty::before { content: ""; width: 8px; height: 8px; background: currentColor; }
+.duty.off { color: var(--amber); background: color-mix(in srgb, var(--amber) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 60%, transparent); }
+.duty.off::before { background: none; box-shadow: inset 0 0 0 2px currentColor; }
+#head .say { margin-top: 8px; font: 600 17px/22px var(--font); color: var(--amber); white-space: nowrap; }
+#every { position: absolute; left: 50%; transform: translateX(-50%); padding: 4px 12px; font: 600 14px/18px var(--mono); color: var(--quiet); background: rgba(5, 14, 16, .9); box-shadow: inset 0 0 0 1px rgba(147, 169, 166, .34); }
+
+/* ------------------------------------------------------- two fixed columns of labels */
+.row { position: absolute; width: 366px; height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 10px; }
+.row.L { flex-direction: row-reverse; text-align: right; padding: 0 10px 0 12px; }
+.t { flex: 1; min-width: 0; }
+.t b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font: 600 17px/20px var(--font); letter-spacing: .01em; color: var(--text); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+.t u { display: block; font: 600 15px/18px var(--font); color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+.row.no .t b { -webkit-line-clamp: 1; color: rgba(233, 243, 241, .58); }
+.row.no .k { background: rgba(233, 243, 241, .5); color: rgba(233, 243, 241, .62); }
+.row.no .k::before { content: ""; position: absolute; inset: 1px; background: #081315; clip-path: polygon(0 0, calc(100% - 6.6px) 0, 100% 6.6px, 100% 100%, 6.6px 100%, 0 calc(100% - 6.6px)); }
+.row.dim { opacity: .42; }
+.row.on { background: linear-gradient(90deg, color-mix(in srgb, var(--a) 34%, transparent), color-mix(in srgb, var(--a) 10%, transparent)), rgba(5, 14, 16, .88); }
+.row.on.L { background: linear-gradient(270deg, color-mix(in srgb, var(--a) 34%, transparent), color-mix(in srgb, var(--a) 10%, transparent)), rgba(5, 14, 16, .88); }
+.row.on::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 4px; background: var(--a); box-shadow: 0 0 12px var(--a); }
+.row.on.L::before { left: auto; right: 0; }
+.row.on .k { color: var(--ink); background: var(--a); }
+.row.on .t b { color: #fff; }
+
+/* ------------------------------------------------------- what the lit action does, and the keys */
+#detail { position: absolute; left: 50%; transform: translateX(-50%); width: 560px; text-align: center; font: 600 14px/19px var(--mono); color: var(--quiet); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+#detail u { display: block; margin-bottom: 2px; font: 600 15px/20px var(--font); color: var(--amber); }
+#foot { position: absolute; left: 50%; top: 850px; transform: translateX(-50%); display: flex; gap: 28px; width: max-content; font: 600 14px/24px var(--mono); color: var(--quiet); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+#foot span { display: flex; align-items: center; gap: 9px; }
+#tab { position: fixed; left: 24px; top: 20px; font: 600 13px/18px var(--mono); color: var(--muted); }
+
+/* The icon sheet (state=icons), for the cover-the-labels test. */
+#sheet { position: fixed; inset: 0; padding: 30px; display: grid; grid-template-columns: repeat(12, 1fr); gap: 10px; align-content: start; background: #050f11; }
+#sheet div { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0 8px; font: 600 13px/16px var(--mono); color: var(--muted); box-shadow: inset 0 0 0 1px rgba(233, 243, 241, .14); }
+#sheet svg { color: rgba(233, 243, 241, .86); }
+</style>
+</head>
+<body>
+<canvas id="c" width="1600" height="900" style="position:fixed;inset:0;filter:blur(7px);transform:scale(1.03)"></canvas>
+<div id="dusk" style="position:fixed;inset:0"></div>
+
+<main id="stage">
+  <div id="shade"></div>
+  <svg id="ring" viewBox="0 0 1600 900"></svg>
+  <div id="hub"></div>
+  <header id="head" class="pan"></header>
+  <div id="every">Everyone</div>
+  <div id="rows"></div>
+  <div id="detail"></div>
+  <footer id="foot"></footer>
+</main>
+<div id="tab"></div>
+
+<script>
+// ---------------------------------------------------------------------------------------------
+// Onyx's own drawings: 24 px grid, one stroke (2 px on screen at any size), square ends.
+// The first 35 are the names scripts already use; the rest are new and come in pairs.
+const ICONS = {
+  right: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+  left: '<path d="M20 12H5M11 6l-6 6 6 6"/>',
+  cross: '<path d="M5.5 5.5l13 13M18.5 5.5l-13 13"/>',
+  plus: '<path d="M12 4.5v15M4.5 12h15"/>',
+  check: '<path d="M4.5 12.5l5 5L19.5 7"/>',
+  car: '<path d="M2.5 16.8v-3.5l3-.8L7.6 8h8.6l3.2 4.5 2.1.8v3.5"/><circle cx="7.3" cy="16.8" r="2.1"/><circle cx="16.9" cy="16.8" r="2.1"/><path d="M9.4 16.8h5.4M2.5 16.8h2.7M19 16.8h2.5"/>',
+  pin: '<path d="M12 21.5c-3.8-3.9-6.5-7.4-6.5-11a6.5 6.5 0 0 1 13 0c0 3.6-2.7 7.1-6.5 11z"/><circle cx="12" cy="10.4" r="2.3"/>',
+  paper: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  person: '<circle cx="12" cy="7.5" r="3.4"/><path d="M5.5 20.5v-1.2a6.5 6.5 0 0 1 13 0v1.2"/>',
+  trash: '<path d="M4 6.5h16M9 6.5V3.8h6v2.7M6 6.5l1 14h10l1-14M10 10.5v6M14 10.5v6"/>',
+  people: '<circle cx="9" cy="8" r="3.1"/><path d="M3 20.5v-1a6 6 0 0 1 12 0v1"/><path d="M15.5 5.1a3.1 3.1 0 0 1 0 5.8M18 14a6 6 0 0 1 3 5.5v1"/>',
+  cash: '<path d="M2.5 6.5h19v11h-19z"/><circle cx="12" cy="12" r="2.7"/><path d="M5.8 12h.4M17.8 12h.4"/>',
+  bag: '<path d="M5 8h14l1 12.5H4z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
+  star: '<path d="M12 3.5l2.2 5.9 6.4.3-5 4 1.7 6.1-5.3-3.5-5.3 3.5 1.7-6.1-5-4 6.4-.3z"/>',
+  send: '<path d="M21 3L3 10.5l7 3.2 3.2 7z"/><path d="M21 3L10 13.7"/>',
+  move: '<path d="M12 3v18M3 12h18M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6.8V12l3.6 2.2"/>',
+  gear: '<circle cx="12" cy="12" r="6.3"/><circle cx="12" cy="12" r="2.4"/><path d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2M5.3 5.3l2.2 2.2M16.5 16.5l2.2 2.2M5.3 18.7l2.2-2.2M16.5 7.5l2.2-2.2"/>',
+  id: '<path d="M2.5 5.5h19v13h-19z"/><circle cx="8" cy="10.6" r="1.9"/><path d="M5 15.6a3 3 0 0 1 6 0M14 10h4.5M14 14h4.5"/>',
+  cuffs: '<circle cx="6.4" cy="15.7" r="4.8"/><circle cx="17.6" cy="15.7" r="4.8"/><path class="f" d="M4.7 6.6h3.4v4.3H4.7zM15.9 6.6h3.4v4.3h-3.4z"/><path d="M8.1 8.4q3.9 3.4 7.8 0"/>',
+  alert: '<path d="M12 3.5L21.5 20h-19z"/><path d="M12 10v4.6M12 17.2v.3"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.2 15.2l5.6 5.6"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.3"/>',
+  bandage: '<g transform="rotate(-45 12 12)"><rect x="2.5" y="8" width="19" height="8" rx="2"/><path d="M9 8v8M15 8v8"/></g><circle class="f" cx="12" cy="12" r="1.1"/>',
+  work: '<path d="M3 8h18v12.5H3z"/><path d="M9 8V4.5h6V8M3 13.5h18"/>',
+  split: '<path d="M12 21v-7.5L5.5 7M12 13.5L18.5 7M5.5 11.5V7H10M14 7h4.5v4.5"/>',
+  shop: '<path d="M3 10l2-6h14l2 6z"/><path d="M4.5 10v10.5h15V10M10 20.5V14h4v6.5"/>',
+  shirt: '<path d="M8.5 3.5L3 7l2.4 4 2.1-1.2v10.7h9V9.8l2.1 1.2L21 7l-5.5-3.5a3.5 3.5 0 0 1-7 0z"/>',
+  parcel: '<path d="M4 8h16v12.5H4z"/><path d="M4 8l2.2-4.2h11.6L20 8M12 3.8V13"/>',
+  medkit: '<path d="M3 8h18v12.5H3z"/><path d="M9 8V4.5h6V8M12 11v6.5M8.8 14.2h6.4"/>',
+  lock: '<path d="M5.5 11h13v9.5h-13z"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2.5"/>',
+  light: '<path d="M8.6 14.6a6 6 0 1 1 6.8 0l-.4 2.9H9z"/><path d="M10 20.5h4"/>',
+  leaf: '<path d="M4.5 19.5c0-9 5.5-15 15-15 0 9.5-5.5 15-15 15z"/><path d="M4.5 19.5l9-9"/>',
+  home: '<path d="M3.5 11.5L12 4l8.5 7.5M5.5 10v10.5h13V10M10 20.5v-6h4v6"/>',
+  body: '<circle cx="4.8" cy="15.2" r="2.3"/><path d="M8 16.8h7.5l5.5 2M11 16.8l2.2-3.6M2.5 20.8h19"/>',
+  // New, drawn as pairs: the same thing, closed and open, in and out, together and apart.
+  'cuffs-open': '<circle cx="6.4" cy="15.7" r="4.8"/><path d="M17.2 20.5A4.8 4.8 0 1 1 22.4 15.3"/><path d="M22.4 15.3q1.5 2.6.3 5.4"/><path class="f" d="M4.7 6.6h3.4v4.3H4.7zM15.9 6.6h3.4v4.3h-3.4z"/><path d="M8.1 8.4q3.9 3.4 7.8 0"/>',
+  escort: '<circle cx="8" cy="6.5" r="2.4"/><circle cx="16" cy="6.5" r="2.4"/><path d="M4.5 20.5v-4.8a3.5 3.5 0 0 1 7 0v4.8M12.5 20.5v-4.8a3.5 3.5 0 0 1 7 0v4.8"/><path d="M8.5 16.6h7"/>',
+  'escort-stop': '<circle cx="5.5" cy="6.5" r="2.4"/><circle cx="18.5" cy="6.5" r="2.4"/><path d="M2.5 20.5v-5a3 3 0 0 1 6 0v5M15.5 20.5v-5a3 3 0 0 1 6 0v5"/><path d="M10.2 13.8l3.6 3.6M13.8 13.8l-3.6 3.6"/>',
+  'car-in': '<path d="M2.5 19.2v-2.8l2.8-.7 1.9-3.2h8.4l2.9 3.2 3 .7v2.8"/><circle cx="7.2" cy="19.2" r="1.9"/><circle cx="16.8" cy="19.2" r="1.9"/><path d="M9.1 19.2h5.8"/><path d="M12 2.5v7M8.8 6.6L12 9.8l3.2-3.2"/>',
+  'car-out': '<path d="M2.5 19.2v-2.8l2.8-.7 1.9-3.2h8.4l2.9 3.2 3 .7v2.8"/><circle cx="7.2" cy="19.2" r="1.9"/><circle cx="16.8" cy="19.2" r="1.9"/><path d="M9.1 19.2h5.8"/><path d="M12 10V3M8.8 6.2L12 3l3.2 3.2"/>',
+  impound: '<path d="M2.5 19.2v-2.8l2.8-.7 1.9-3.2h8.4l2.9 3.2 3 .7v2.8"/><circle cx="7.2" cy="19.2" r="1.9"/><circle cx="16.8" cy="19.2" r="1.9"/><path d="M9.1 19.2h5.8"/><path d="M9.5 2.5h5M12 2.5v4.8a2.3 2.3 0 0 1-4.6 0"/>',
+  trunk: '<path d="M2.5 19.2v-3.4l3.5-1.1 2.5-3.5h5.5l2.5 3.5"/><path d="M16.5 14.7l5-5.2"/><path d="M21.5 14.7v4.5h-2.6"/><circle cx="7" cy="19.2" r="1.9"/><circle cx="17" cy="19.2" r="1.9"/><path d="M8.9 19.2h6.2M2.5 19.2h2.6"/>',
+  crate: '<path d="M4.5 11.5h15v9h-15z"/><path d="M4.5 11.5l-2-4.5M19.5 11.5l2-4.5M9.5 15.5h5"/>',
+  glovebox: '<path d="M3 5.5h18v8H3z"/><path d="M3 13.5l2.5 6h13l2.5-6"/><path d="M10.5 16.5h3"/>',
+  licence: '<path d="M2.5 5.5h19v13h-19z"/><path d="M5.5 12.3l2.3 2.3 4-4.6M14.5 10h4M14.5 14h4"/>',
+  'id-show': '<path d="M2.5 9.5H15v10H2.5z"/><circle cx="7" cy="13.6" r="1.6"/><path d="M4.6 17.2a2.4 2.4 0 0 1 4.8 0M11.2 13.5h1.6"/><path d="M15.5 8.5L21 3M16.5 3H21v4.5"/>',
+  revive: '<path d="M12 20.5L4.6 13a4.7 4.7 0 0 1 6.6-6.6l.8.8.8-.8a4.7 4.7 0 0 1 6.6 6.6z"/><path d="M13 9l-2.6 3.8h3.2L11 16.6"/>',
+  more: '<path d="M5 7h14M5 12h14M5 17h14"/>',
+};
+const UNKNOWN = '<circle class="f" cx="12" cy="12" r="3"/>';   // a name Onyx does not know: a plain dot, and the check fails
+
+// ---------------------------------------------------------------------------------------------
+// The pictures. Every action carries the id its script gave it; the lit one is named by id.
+const POLICE = [
+  { id: 'police:cuff', label: 'Handcuff', icon: 'cuffs', target: 'player' },
+  { id: 'police:uncuff', label: 'Remove handcuffs', icon: 'cuffs-open', target: 'player' },
+  { id: 'police:search', label: 'Search', icon: 'search', target: 'player' },
+  { id: 'police:fine', label: 'Fine', icon: 'cash', target: 'player' },
+  { id: 'police:licences', label: 'Licences', icon: 'licence', target: 'player' },
+  { id: 'police:escort', label: 'Escort', icon: 'escort', target: 'player' },
+  { id: 'police:release', label: 'Stop escorting', icon: 'escort-stop', target: 'player' },
+  { id: 'police:putin', label: 'Put into the vehicle', icon: 'car-in', target: 'player' },
+  { id: 'police:takeout', label: 'Take out of the vehicle', icon: 'car-out', target: 'player' },
+].map((a) => ({ ...a, job: true }));
+const TRUNKS = [
+  { id: 'cars:trunk', label: 'Open the trunk', icon: 'trunk', target: 'vehicle' },
+  { id: 'cars:trunkhere', label: 'The trunk here', description: 'Of the vehicle you stand behind', icon: 'crate', target: 'none', where: 'Right here' },
+  { id: 'cars:glovebox', label: 'The glovebox', icon: 'glovebox', target: 'none' },
+];
+const MARCUS = { name: 'Marcus Reed', far: '1.4 m' }, LENA = { name: 'Lena Fischer', far: '2.6 m' };
+const STATES = {
+  main: { tab: 'Police sergeant on duty, two people near', job: 'Police', grade: 'Sergeant', duty: true, tone: 'blue', people: [MARCUS, LENA], vehicle: 'Police Cruiser', at: 'police:fine',
+    actions: [...POLICE, ...TRUNKS] },
+  nobody: { tab: 'Taxi driver on duty, nobody near, no vehicle near', job: 'Taxi', grade: 'Driver', duty: true, tone: 'teal', people: [], vehicle: null, at: 'taxi:calls',
+    actions: [
+      { id: 'taxi:calls', label: 'Calls and fares', description: 'Taxi drivers: the calls, and work when nobody calls', icon: 'pin', target: 'none', job: true },
+      { id: 'company:bill', label: 'Give a bill', description: 'Give a bill to someone near you, for your company', icon: 'paper', target: 'player', job: true, no: 'Nobody is close enough.' },
+      TRUNKS[1], TRUNKS[2],
+    ] },
+  offduty: { tab: 'Police sergeant off duty, two people near', job: 'Police', grade: 'Sergeant', duty: false, how: 'Type /duty to go on duty.', tone: 'blue', people: [MARCUS, LENA], vehicle: 'Police Cruiser', at: 'cars:trunkhere',
+    actions: [...POLICE.map((a) => ({ ...a, no: 'Go on duty first.' })), ...TRUNKS] },
+  many: { tab: 'Stress test: sixteen actions, long labels', job: 'Police', grade: 'Sergeant', duty: true, tone: 'blue', people: [MARCUS, LENA], vehicle: 'Grey sedan', at: 'police:impound',
+    actions: [
+      ...POLICE.slice(0, 6),
+      { id: 'police:putin', label: 'Put the person you escort into the back of the nearest vehicle', icon: 'car-in', target: 'player', job: true },
+      { id: 'police:takeout', label: 'Take out of the vehicle', icon: 'car-out', target: 'player', job: true },
+      { id: 'police:ticket', label: 'Write a parking ticket for the vehicle in front of you', icon: 'paper', target: 'vehicle', job: true },
+      { id: 'police:impound', label: 'Impound the vehicle', description: 'Send the nearest vehicle to the impound lot. The owner pays a fee to get it back and the fee goes to the police account.', icon: 'impound', target: 'vehicle', job: true },
+      { id: 'police:backup', label: 'Call for backup', icon: 'alert', target: 'none', job: true },
+      { id: 'police:bandage', label: 'Bandage a wound', icon: 'bandage', target: 'player', job: true, no: 'Nobody near you is hurt.' },
+      ...TRUNKS,
+      { id: 'id:show', label: 'Show your ID card', description: 'To the person in front of you', icon: 'id-show', target: 'player' },
+    ] },
+  medic: { tab: 'Paramedic on duty, one person on the ground, daylight', job: 'Ambulance', grade: 'Paramedic', duty: true, tone: 'rose', day: true, people: [{ name: 'Lena Fischer', far: '0.9 m', note: 'On the ground', down: true }], vehicle: 'Ambulance', at: 'medic:revive',
+    actions: [
+      { id: 'medic:check', label: 'Check condition', description: 'Pulse, wounds, and how long they have been down', icon: 'search', target: 'player', job: true },
+      { id: 'medic:revive', label: 'Revive', icon: 'revive', target: 'player', job: true },
+      { id: 'medic:treat', label: 'Treat wounds', icon: 'bandage', target: 'player', job: true },
+      { id: 'medic:carry', label: 'Carry', icon: 'escort', target: 'player', job: true },
+      { id: 'medic:putdown', label: 'Put down', icon: 'escort-stop', target: 'none', job: true },
+      { id: 'medic:putin', label: 'Put into the vehicle', icon: 'car-in', target: 'player', job: true },
+      { id: 'medic:takeout', label: 'Take out of the vehicle', icon: 'car-out', target: 'player', job: true },
+      { id: 'medic:bill', label: 'Give a bill', icon: 'paper', target: 'player', job: true },
+      { id: 'medic:calls', label: 'Emergency calls', description: 'Who is down and where; pick one to mark it on your map', icon: 'alert', target: 'none', job: true },
+      ...TRUNKS,
+    ] },
+};
+const WANT = new URLSearchParams(location.search).get('state') || 'main';
+const S = STATES[WANT] || STATES.main;
+
+// ---------------------------------------------------------------------------------------------
+// The rules. Nothing below knows a state; every position follows from these numbers and the list.
+const CX = 800, CY = 436;                 // centre of the ring on the 1600 x 900 stage
+const RHUB = 124, RIN = 138, ROUT = 214;  // hub, then a 14 px moat, then 76 px deep wedges
+const POP = 10;                           // the lit wedge moves out by this much
+const ARCL = 7;                           // the line that names an arc runs this far outside the rim
+const JOBHALF = 120, ALLHALF = 44;        // the job arc owns 12 o'clock +-120 degrees, the everyone arc 6 o'clock +-44; 16 degrees of bare rail between them
+const WMIN = 20, WMAX = 34;               // a wedge is never narrower or wider than this, in degrees
+const HG = 2, CH = 9;                     // half of the 4 px gap between wedges; the house chamfer
+const JOBCAP = 12, ALLCAP = 4;            // wedges per page
+const JOBKEYS = '1234567890QW', ALLKEYS = 'ZXCV';
+const COL = 296, ROWW = 366, ROWH = 48;   // ring side edge of both columns from the centre; row box
+const PITCH = 52, ROW1 = 236;             // row pitch; first job row this far above the centre, last everyone row this far below
+const MORE = { id: 'wheel:more', label: 'More', icon: 'more', target: 'none', more: true };
+
+const rad = (d) => d * Math.PI / 180, deg = (r) => r * 180 / Math.PI;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const norm = (t) => ((t + 180) % 360 + 360) % 360 - 180;           // -180 .. 180, 0 is 12 o'clock, clockwise
+const pt = (t, r) => [CX + r * Math.sin(rad(t)), CY - r * Math.cos(rad(t))];
+const n2 = (v) => v.toFixed(2);
+const P = (p) => n2(p[0]) + ' ' + n2(p[1]);
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, cls, ...kids) { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) if (k != null && k !== false) e.append(k); return e; }
+function sv(tag, attrs, ...kids) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); for (const k of kids) if (k != null) e.append(k); return e; }
+function icon(name, size, x, y) { const g = sv('g', { class: 'ico', transform: `translate(${n2(x - size / 2)} ${n2(y - size / 2)}) scale(${size / 24})` }); g.innerHTML = ICONS[name] || UNKNOWN; return g; }
+function glyph(name, size) { const s = sv('svg', { class: 'ico', viewBox: '0 0 24 24', width: size, height: size }); s.innerHTML = ICONS[name] || UNKNOWN; s.style.strokeWidth = 1.5; return s; }
+const key = (text, cls) => el('span', cls || 'k', el('span', '', text));
+
+// A page of one arc: the registered list in its order, never the usable list, so keys and slots stay put.
+function page(list, cap, keys, n) {
+  let shown = list;
+  if (list.length > cap) { const per = cap - 1, pages = Math.ceil(list.length / per); shown = [...list.slice((n % pages) * per, (n % pages) * per + per), MORE]; }
+  return shown.map((a, i) => ({ a, key: a.more ? keys[cap - 1] : keys[i] }));
+}
+
+function plan(S) {
+  const job = page(S.actions.filter((a) => a.job), JOBCAP, JOBKEYS, 0), all = page(S.actions.filter((a) => !a.job), ALLCAP, ALLKEYS, 0);
+  // One wedge width for the whole ring: the widest that lets both arcs stay inside their own span.
+  const w = clamp(Math.min(job.length ? 2 * JOBHALF / job.length : WMAX, all.length ? 2 * ALLHALF / all.length : WMAX), WMIN, WMAX);
+  const out = [], n = job.length, L = Math.ceil(n / 2), m = all.length, ML = Math.ceil(m / 2);
+  // Job arc: centred on 12. Keys run down the left half, then down the right half.
+  // A row sits on the line of its wedge's step away from 12, so mirror wedges share a line; a wedge on the pole takes the top line on the left.
+  job.forEach((s, i) => { const left = i < L, k = left ? i : i - L, tc = left ? (L - n / 2 - k - .5) * w : (L - n / 2 + k + .5) * w;
+    out.push({ ...s, arc: 'job', tc, side: left ? -1 : 1, y: CY - ROW1 + Math.floor(Math.abs(tc) / w + 1e-6) * PITCH }); });
+  // Everyone arc: centred on 6, left to right like Z X C V on the keyboard.
+  all.forEach((s, k) => { const left = k < ML, tc = 180 + (m / 2 - k - .5) * w;
+    out.push({ ...s, arc: 'all', tc, side: left ? -1 : 1, y: CY + ROW1 - (left ? ML - 1 - k : k - ML) * PITCH }); });
+  for (const s of out) { s.t0 = s.tc - w / 2; s.t1 = s.tc + w / 2; s.off = s.arc === 'job' && S.duty === false; s.no = !!s.a.no; s.on = s.a.id === S.at; }
+  return { w, list: out, iconSize: w < 24 ? 32 : 36 };
+}
+
+// One wedge: 4 px gaps with parallel sides, and the house chamfer on the outer corner nearer 12 o'clock.
+function wedgePath(t0, t1) {
+  const d0 = deg(Math.asin(HG / RIN)), d1 = deg(Math.asin(HG / ROUT)), ch = deg(CH / ROUT), right = norm((t0 + t1) / 2) > 0;
+  const A = pt(t0 + d0, RIN), B = pt(t1 - d0, RIN), C = pt(t1 - d1, ROUT), D = pt(t0 + d1, ROUT);
+  const inner = `M${P(A)}A${RIN} ${RIN} 0 0 1 ${P(B)}`, back = (to) => `A${ROUT} ${ROUT} 0 0 0 ${P(to)}`;
+  if (right) { const D1 = [D[0] - CH * Math.sin(rad(t0)), D[1] + CH * Math.cos(rad(t0))]; return `${inner}L${P(C)}${back(pt(t0 + d1 + ch, ROUT))}L${P(D1)}Z`; }
+  const C1 = [C[0] - CH * Math.sin(rad(t1)), C[1] + CH * Math.cos(rad(t1))];
+  return `${inner}L${P(C1)}L${P(pt(t1 - d1 - ch, ROUT))}${back(D)}Z`;
+}
+const band = (t0, t1, r0, r1) => `M${P(pt(t0, r0))}A${r0} ${r0} 0 ${t1 - t0 > 180 ? 1 : 0} 1 ${P(pt(t1, r0))}L${P(pt(t1, r1))}A${r1} ${r1} 0 ${t1 - t0 > 180 ? 1 : 0} 0 ${P(pt(t0, r1))}Z`;
+const arcLine = (t0, t1, r) => `M${P(pt(t0, r - 6))}L${P(pt(t0, r))}A${r} ${r} 0 ${t1 - t0 > 180 ? 1 : 0} 1 ${P(pt(t1, r))}L${P(pt(t1, r - 6))}`;
+
+// One leader: level out of the key cap, at most one 45 degree elbow, ending on the wedge's rim.
+// The end slides along the rim (inside the middle 60 % of the wedge) to the height of its row, so most leaders are one straight line.
+function leader(s, w) {
+  const R = ROUT + (s.on ? POP : 0), a = Math.abs(norm(s.tc)), dy = s.y - CY;
+  const want = Math.abs(dy) <= R ? deg(Math.acos(-dy / R)) : dy < 0 ? 0 : 180;
+  const at = clamp(want, Math.max(0, a - .3 * w), Math.min(180, a + .3 * w));
+  const x = CX + s.side * R * Math.sin(rad(at)), y = CY - R * Math.cos(rad(at)), end = CX + s.side * (COL + (s.on ? 0 : 10)), rise = Math.abs(y - s.y);
+  return rise < .75 ? [[x, s.y], [end, s.y]] : [[x, y], [x + s.side * rise, s.y], [end, s.y]];
+}
+
+// ---------------------------------------------------------------------------------------------
+function backdrop(day) {
+  let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const g = document.getElementById('c').getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 900);
+  if (day) { sky.addColorStop(0, '#7fb2e2'); sky.addColorStop(.55, '#d9e8f0'); sky.addColorStop(.56, '#a9aaa6'); sky.addColorStop(1, '#85878a'); }
+  else { sky.addColorStop(0, '#101a2c'); sky.addColorStop(.55, '#182238'); sky.addColorStop(.56, '#15171d'); sky.addColorStop(1, '#0b0c10'); }
+  g.fillStyle = sky; g.fillRect(0, 0, 1600, 900);
+  const cols = day ? ['#d8cfbe', '#bcc6cf', '#e3dccd', '#aab6c0', '#cdbfa8'] : ['#16233a', '#1b1f3d', '#172a2c', '#241a35', '#13283a'];
+  for (let x = 20; x < 1600; x += 60 + r() * 90) { const w = 70 + r() * 90, h = 180 + r() * 330; g.fillStyle = cols[Math.floor(r() * cols.length)]; g.fillRect(x, 520 - h, w, h);
+    for (let i = 0; i < 26; i++) { g.fillStyle = day ? 'rgba(70,100,130,.5)' : r() < .7 ? 'rgba(255,190,90,.75)' : 'rgba(110,170,255,.7)'; g.fillRect(x + 6 + r() * (w - 14), 528 - h + r() * (h - 16), 5, 5); } }
+  if (day) { g.fillStyle = '#f4f4ef'; for (let x = 40; x < 1600; x += 170) g.fillRect(x, 700, 90, 10);
+    g.fillStyle = '#fbfbf8'; g.fillRect(1010, 520, 330, 150); g.fillStyle = '#ff5d7d'; g.fillRect(1010, 590, 330, 22); g.fillStyle = '#26323c'; g.fillRect(1240, 540, 80, 44); }
+  const dots = day ? ['#c8453a', '#2f7fb2', '#e0a13f', '#f5f1e6', '#3c4650'] : ['#d9604f', '#3fa7d6', '#e7a24a', '#d8cbb5', '#4fc3d9'];
+  for (let i = 0; i < 90; i++) { g.globalAlpha = .35 + r() * .5; g.fillStyle = dots[Math.floor(r() * dots.length)]; g.beginPath(); g.arc(r() * 1600, 520 + r() * 300, 5 + r() * 17, 0, 7); g.fill(); }
+  document.getElementById('dusk').style.background = day ? 'none' : 'radial-gradient(ellipse at 50% 40%, rgba(4,10,14,.18), rgba(2,5,8,.62))';
+}
+
+function draw() {
+  const $ = (id) => document.getElementById(id), stage = $('stage'), ring = $('ring');
+  const TINTS = ['teal', 'blue', 'rose', 'violet', 'green'];
+  stage.dataset.tone = TINTS.includes(S.tone) ? S.tone : 'teal';   // amber or anything unknown falls back to teal
+  $('tab').textContent = 'Mockup: ' + S.tab;
+  backdrop(S.day);
+  const { w, list, iconSize } = plan(S), lit = list.find((s) => s.on), problems = [];
+
+  // The ring: a closed rail, the two arcs as quiet tracks on it, one line outside each arc.
+  ring.append(sv('circle', { class: 'rail', cx: CX, cy: CY, r: ROUT }), sv('circle', { class: 'rail', cx: CX, cy: CY, r: RIN }));
+  ring.append(sv('path', { class: 'track', d: band(-JOBHALF, JOBHALF, RIN, ROUT) }), sv('path', { class: 'track', d: band(180 - ALLHALF, 180 + ALLHALF, RIN, ROUT) }));
+  ring.append(sv('path', { class: 'arcl job' + (S.duty === false ? ' offduty' : ''), d: arcLine(-JOBHALF, JOBHALF, ROUT + ARCL) }), sv('path', { class: 'arcl all', d: arcLine(180 - ALLHALF, 180 + ALLHALF, ROUT + ARCL) }));
+  ring.append(sv('circle', { class: 'hubdisc', cx: CX, cy: CY, r: RHUB }));
+  const jobs = sv('g', { class: S.duty === false ? 'offduty' : '' }), rest = sv('g', {}), leads = sv('g', {}), rows = $('rows'), sent = [];
+  ring.append(jobs, rest, leads);
+  for (const s of [...list.filter((s) => !s.on), ...list.filter((s) => s.on)]) {
+    const out = s.on ? POP : 0, mv = [out * Math.sin(rad(s.tc)), -out * Math.cos(rad(s.tc))], size = iconSize + (s.on ? 4 : 0);
+    const ic = pt(s.tc, RIN + 6 + iconSize / 2), kp = pt(s.tc, ROUT - 15);
+    const g = sv('g', { class: 'wedge' + (s.on ? ' on' : '') + (s.no && !s.off ? ' no' : ''), transform: `translate(${n2(mv[0])} ${n2(mv[1])})`, 'data-id': s.a.id },
+      sv('path', { d: wedgePath(s.t0, s.t1) }), icon(s.a.icon, size, ic[0], ic[1]));
+    const t = sv('text', { x: n2(kp[0]), y: n2(kp[1] + 1) }); t.textContent = s.key; g.append(t);
+    (s.on ? rest : s.off ? jobs : rest).append(g);
+    // The label row, in the same top to bottom order as the wedges.
+    const row = el('div', 'row ' + (s.side < 0 ? 'L' : 'R') + (s.on ? ' on' : '') + (s.off ? ' dim' : s.no ? ' no' : ''), key(s.key), el('div', 't', el('b', '', s.a.label), s.no && !s.off ? el('u', '', s.a.no) : null));
+    row.dataset.id = s.a.id; row.style.left = (s.side < 0 ? CX - COL - ROWW : CX + COL) + 'px'; row.style.top = (s.y - ROWH / 2) + 'px';
+    rows.append(row);
+    const pts = leader(s, w), elbow = pts.length === 3 ? Math.abs(pts[1][0] - CX) : 0;
+    if (elbow > COL - 4) problems.push('leader has no room: ' + s.a.label);
+    const lead = sv('g', { class: s.off ? 'offduty' : '' }, sv('path', { class: 'lead' + (s.on ? ' on' : ''), d: 'M' + pts.map(P).join('L') }), s.on ? null : sv('circle', { class: 'dot', cx: n2(pts[0][0]), cy: n2(pts[0][1]), r: 3 }));
+    leads.append(lead);
+    sent.push({ id: s.a.id, key: s.key, icon: s.a.icon, known: !!ICONS[s.a.icon], arc: s.arc, on: s.on, pts, chord: 2 * RIN * Math.sin(rad(w / 2)) - 2 * HG, iconSize });
+  }
+  // The one loud path: plate, leader, wedge, this bar across the moat, the lock on the name.
+  if (lit) ring.append(sv('path', { class: 'bridge', d: 'M' + P(pt(lit.tc, RHUB)) + 'L' + P(pt(lit.tc, RIN + POP)) }));
+
+  // The hub says what the lit action hits: the action, the target big, how far.
+  const hub = $('hub'); hub.style.left = (CX - RHUB) + 'px'; hub.style.top = (CY - RHUB) + 'px';
+  const say = (name, kind, cls) => { hub.append(el('div', 'lock' + (cls || ''), el('b', '', name)), kind); };
+  if (lit) {
+    hub.append(el('div', 'act', lit.a.label));
+    const who = S.people[0], n = S.people.length;
+    if (lit.a.target === 'player' && who) {
+      say(who.name, el('div', 'kind', glyph(who.down ? 'body' : 'person', 16), who.far + ' away' + (n > 1 ? ', 1 of ' + n : '')));
+      if (who.note) hub.append(el('div', 'note', who.note));
+      if (n > 1) hub.append(el('div', 'next', key('Tab', 'kc'), el('span', '', 'Next: ', el('b', '', S.people[1].name))), el('div', 'far', S.people[1].far + ' away, 2 of ' + n));
+    } else if (lit.a.target === 'player') say('Nobody near', el('div', 'kind', 'Get within 3 m of someone'), ' none');
+    else if (lit.a.target === 'vehicle' && S.vehicle) say(S.vehicle, el('div', 'kind', glyph('car', 16), 'Nearest vehicle'));
+    else if (lit.a.target === 'vehicle') say('No vehicle near', el('div', 'kind', 'Walk up to a vehicle'), ' none');
+    else say(lit.a.where || 'Just you', el('div', 'kind', lit.a.whereNote || 'Nobody else needed'));
+  }
+
+  // The job arc's name, docked above 12 o'clock. Off duty is said here, once.
+  const head = $('head'); head.style.bottom = (900 - (CY - 262)) + 'px';
+  head.append(el('div', 'line', el('h2', '', S.job), S.grade ? el('span', 'sub', S.grade) : null, el('span', 'duty' + (S.duty ? '' : ' off'), S.duty ? 'On duty' : 'Off duty')));
+  if (!S.duty) head.append(el('div', 'say', 'You are off duty. ' + (S.how || 'Go on duty to use these.')));
+  $('every').style.top = (CY + 248) + 'px';
+
+  // What the lit action does, in one fixed place under the ring. A blocked one says why first.
+  const detail = $('detail'); detail.style.top = (CY + 292) + 'px';
+  if (lit && (lit.a.description || lit.no)) { if (lit.no) detail.append(el('u', '', lit.off ? 'You are off duty. ' + (S.how || 'Go on duty first.') : lit.a.no)); if (lit.a.description) detail.append(el('span', '', lit.a.description)); }
+  else detail.remove();
+
+  const hint = (k, text) => el('span', '', key(k, 'kc'), text);
+  // Three hints at most. Tab only when it would change something: the lit action hits a person and a second one is in reach.
+  if (lit && lit.a.target === 'player' && S.people.length > 1) $('foot').append(hint('Tab', 'Next person'));
+  $('foot').append(hint('Enter', 'Pick'), hint('Esc', 'Close'));
+
+  window.WHEEL = { cx: CX, cy: CY, rhub: RHUB, rin: RIN, rout: ROUT, pop: POP, arcl: ARCL, w, wedges: sent, problems };
+}
+
+function sheet() {
+  const box = el('div', ''); box.id = 'sheet';
+  for (const name of [...Object.keys(ICONS), 'nonsense']) { const big = glyph(name, 72), small = glyph(name, 36); big.style.strokeWidth = small.style.strokeWidth = 2; box.append(el('div', '', big, small, name)); }
+  document.body.append(box); document.getElementById('stage').remove();
+}
+
+WANT === 'icons' ? sheet() : draw();
+document.fonts.ready.then(() => requestAnimationFrame(() => { document.body.dataset.ready = '1'; }));
+</script>
+</body>
+</html>
