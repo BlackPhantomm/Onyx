@@ -142,8 +142,11 @@ about("gang.set", { "gang" }, function(ask, source, name, level)
 end)
 
 -- ---------------------------------------------------------------- what a script keeps on a player
+-- Kept with the character for the next visit, as XEL keeps it. Onyx's own ends hold: 64 for one player.
+local KEPT = { save = true }
+
 about("meta.set", { "metadata" }, function(_, source, key, value)
-    local ok, why = onyx("SetData", source, key, value)
+    local ok, why = onyx("SetData", source, key, value, KEPT)
     return yes(ok, why, DATA)
 end)
 
@@ -158,7 +161,7 @@ about("meta.add", { "metadata" }, function(_, source, key, by, least, most)
         return false, "invalid_metadata"
     end
     local new = math.clamp((old or 0) + by, least, most)
-    local ok, why = onyx("SetData", source, key, new)
+    local ok, why = onyx("SetData", source, key, new, KEPT)
     if not ok then
         return false, word(why, DATA)
     end

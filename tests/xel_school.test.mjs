@@ -371,7 +371,7 @@ test('someone leaves in the middle of the questions: nobody else is disturbed', 
   assert.equal((await desk(s, place, ann)).screen.title, 'Driving school');
 }));
 
-test('someone who passed the theory still has it when they come back to the server', { skip, todo: 'what a script of XEL keeps on a player is not saved by the stand-in: gone when they leave' }, () => school(async (s, place) => {
+test('someone who passed the theory still has it when they come back to the server', { skip }, () => school(async (s, place) => {
   const { question } = await theory(s, place);
   await sits(s, question, true);
   const from = s.lines.length;
@@ -428,7 +428,7 @@ test('the staff are asked what a check point is for, and one for the motorbike i
     { label: 'Car licence', description: 'No route yet: ask the staff', disabled: true }, { label: 'Motorbike licence', right: '$400' }]);
 }));
 
-test('a long question of the school is on the screen in whole', { skip, todo: 'Onyx cuts what stands under a menu\'s title at 80 letters, and some of the school\'s questions are longer' }, () => school(async s => {
+test('a long question of the school is on the screen in whole', { skip }, () => school(async s => {
   // The longest one in English, the language this server speaks.
   const english = readFileSync(join(XEL, SCHOOL, 'questions.luau'), 'utf8').split(/^\s*fr = \{/m)[0];
   const [longest, answer] = [...right()].filter(([question]) => english.includes(`"${question}"`)).sort(([a], [b]) => b.length - a.length)[0];
