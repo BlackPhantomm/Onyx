@@ -68,8 +68,12 @@ local function clean(reason)
     return type(reason) == "string" and reason ~= "" and string.sub(reason, 1, 100) or "no reason given"
 end
 
--- changes: { { record, account, by }, ... }. All of them, or none.
-local function apply(changes, reason, script)
+Money.clean = clean
+
+-- changes: { { record, account, by }, ... }. All of them, or none. `also` writes the
+-- other side of a payment (a company's account): it runs when nothing can be refused
+-- any more, and before any script hears of the change.
+local function apply(changes, reason, script, also)
     if Xel.check() then
         return nil, "xel_keeps_it"
     end
@@ -93,6 +97,9 @@ local function apply(changes, reason, script)
     for record, money in after do
         Data.setOwn(record, "money", money)
     end
+    if also then
+        also()
+    end
     for _, change in changes do
         local record, account, by, now = change[1], change[2], change[3], change.now
         if by ~= 0 then
@@ -105,18 +112,19 @@ local function apply(changes, reason, script)
     return changes[1].now
 end
 
-function Money.add(record, account, amount, reason, script)
+-- `also` is only for Onyx's own files: the functions scripts call never pass it on.
+function Money.add(record, account, amount, reason, script, also)
     if not Core.goodAmount(amount) then
         return nil, "bad_amount"
     end
-    return apply({ { record, account, amount } }, reason, script)
+    return apply({ { record, account, amount } }, reason, script, also)
 end
 
-function Money.remove(record, account, amount, reason, script)
+function Money.remove(record, account, amount, reason, script, also)
     if not Core.goodAmount(amount) then
         return nil, "bad_amount"
     end
-    return apply({ { record, account, -amount } }, reason, script)
+    return apply({ { record, account, -amount } }, reason, script, also)
 end
 
 function Money.set(record, account, amount, reason, script)
@@ -179,5 +187,8 @@ function Money.transfer(record, other, account, amount, reason, script)
     if record == other then
         return nil, "same_player"
     end
-    return apply({ { record, account, -amount }, { other, account, amount } }, reason, script)
+    return apply({ { record, account, -amount }, { other, account, amount } }, reason, script, function()
+        Store.together(record)
+        Store.together(other)
+    end)
 end

@@ -30,6 +30,7 @@ local function readJob(section, i, job)
         label = job.label or job.name,
         section = section,
         hasDuty = job.duty ~= false,
+        account = job.account == true,   -- a company account, server/companies.luau
         grades = grades,
     }
 end

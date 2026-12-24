@@ -51,6 +51,16 @@ local function guarded(right, args, fn, with)
     end)
 end
 
+-- For what takes no player: nothing is known before Onyx has read what it saved.
+local function ready(fn)
+    return function(...)
+        if not Core.ready then
+            return nil, "loading"
+        end
+        return fn(...)
+    end
+end
+
 local Api = {}
 
 -- Right is "money", "jobs", "gangs", "items", "characters", "cars" or "doors". When the answer is no, whoever runs the server is
@@ -161,6 +171,15 @@ Api.TransferMoney = guarded("money", 4, function(record, to, ...)
     end
     return Money.transfer(record, other, ...)
 end)
+
+-- Company accounts: the shared money of a job that has `account = true` in its file.
+Api.GetCompanyMoney = ready(function(name)
+    return Companies.get(name, caller())
+end)
+Api.AddCompanyMoney = guarded("money", 2, Companies.add, ready)
+Api.RemoveCompanyMoney = guarded("money", 2, Companies.remove, ready)
+Api.PayCompany = guarded("money", 4, Companies.pay)
+Api.PayFromCompany = guarded("money", 4, Companies.payOut)
 
 -- Does Onyx keep the money here? With XEL on the server it doesn't.
 function Api.KeepsMoney()

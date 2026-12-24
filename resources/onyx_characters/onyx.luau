@@ -80,6 +80,17 @@ if SERVER then
         return ask("TransferMoney", self.source, to, account, amount, reason)
     end
 
+    -- To the account of a job that has one, such as "police", from their cash or bank.
+    -- Gives what they have left there, and what the company has now.
+    function Player:PayCompany(company, account, amount, reason)
+        return ask("PayCompany", self.source, company, account, amount, reason)
+    end
+
+    -- From the company's account to this player. Gives what they have now, and the company.
+    function Player:PayFromCompany(company, account, amount, reason)
+        return ask("PayFromCompany", self.source, company, account, amount, reason)
+    end
+
     function Player:GetJob()
         return ask("GetJob", self.source)
     end
@@ -347,6 +358,27 @@ if SERVER then
     -- fn(source, account, now, change, reason)
     function Onyx.OnMoneyChanged(fn)
         on("onyx:moneyChanged", fn)
+    end
+
+    -- Company accounts: the shared money of a job whose file says account = true.
+    -- nil, "no_such_company" for any other name.
+    function Onyx.GetCompanyMoney(company)
+        return ask("GetCompanyMoney", company)
+    end
+
+    -- Both give what the company has now.
+    function Onyx.AddCompanyMoney(company, amount, reason)
+        return ask("AddCompanyMoney", company, amount, reason)
+    end
+
+    function Onyx.RemoveCompanyMoney(company, amount, reason)
+        return ask("RemoveCompanyMoney", company, amount, reason)
+    end
+
+    -- fn(company, now, change, reason, source): source is the player it came from or
+    -- went to, when there was one.
+    function Onyx.OnCompanyMoneyChanged(fn)
+        on("onyx:companyMoneyChanged", fn)
     end
 
     -- fn(source, job, before), also when they go on or off duty.

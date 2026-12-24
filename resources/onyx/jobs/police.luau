@@ -3,7 +3,7 @@ JobSection("police", {
     enabled = true,
     jobs = {
         {
-            name = "police", label = "Police",
+            name = "police", label = "Police", account = true,
             grades = {
                 { label = "Recruit", pay = 150 },
                 { label = "Officer", pay = 250 },

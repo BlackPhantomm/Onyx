@@ -15,9 +15,13 @@ on("resource_started", function()
     if not db then
         return Core.say("NOT STARTED: Onyx needs FasterMP's database. Turn it on in server.toml: [database] enabled = true")
     end
-    Store.open(function(rows, err)
+    Store.open(function(rows, err, companies)
         if not rows then
             return Core.say(`NOT STARTED, the database can't be used: {err}`)
+        end
+        local fine, wrong = Companies.load(companies)
+        if not fine then
+            return Core.say(`NOT STARTED: {wrong}`)
         end
         for _, row in rows do
             local ok, entry = pcall(json.decode, row.entry)

@@ -217,6 +217,25 @@ end
 
 `Onyx.KeepsMoney()` (`KeepsMoney`) is false while XEL keeps the money, and until Onyx is ready.
 
+### Company accounts
+
+A job has shared money when its file says `account = true` (police and ambulance do). The
+name of the account is the name of the job. Whole dollars, never below 0, at most
+$1,000,000,000,000. Changing one needs the right `money`, reading doesn't.
+
+| SDK | Direct | Gives |
+|---|---|---|
+| `Onyx.GetCompanyMoney(company)` | `GetCompanyMoney, company` | What is in it |
+| `Onyx.AddCompanyMoney(company, amount, reason?)` | `AddCompanyMoney, ...` | What is in it now |
+| `Onyx.RemoveCompanyMoney(company, amount, reason?)` | `RemoveCompanyMoney, ...` | What is in it now |
+| `player:PayCompany(company, account, amount, reason?)` | `PayCompany, source, ...` | What the player has left, what the company has now |
+| `player:PayFromCompany(company, account, amount, reason?)` | `PayFromCompany, source, ...` | What the player has now, what the company has left |
+
+`PayCompany` and `PayFromCompany` take from one side and give to the other, or do nothing.
+Refusals: `no_such_company`, `not_enough`, `too_much`, `bad_amount`, `no_such_account`,
+`loading`, and `xel_keeps_it` with XEL on the server. `Onyx.GetJobs()` says which jobs
+have one (`account`).
+
 ## Jobs
 
 Jobs are in `jobs/`, one file for each section. Grades count from 0.
@@ -359,6 +378,7 @@ because of it.
 | `Onyx.OnDataChanged` | `onyx:dataChanged` | `source, key, value, before` |
 | `Onyx.OnGlobalChanged` | `onyx:globalChanged` | `key, value, before` |
 | `Onyx.OnMoneyChanged` | `onyx:moneyChanged` | `source, account, now, change, reason` |
+| `Onyx.OnCompanyMoneyChanged` | `onyx:companyMoneyChanged` | `company, now, change, reason, source?` |
 | `Onyx.OnJobChanged` | `onyx:jobChanged` | `source, job, before`, also for duty |
 | `Onyx.OnGangChanged` | `onyx:gangChanged` | `source, gang, before` |
 | `Onyx.OnChoosing` | `onyx:choosing` | `source`. It can come more than once |

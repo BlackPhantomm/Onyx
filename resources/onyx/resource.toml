@@ -17,6 +17,7 @@ server_scripts = [
     "server/xel.luau",
     "server/money.luau",
     "server/jobs.luau",
+    "server/companies.luau",
     "server/gangs.luau",
     "server/items.luau",
     # One file for each section of jobs. A new one is a new file and a line here.

@@ -59,6 +59,106 @@ end
 
 local steps = {}
 
+-- The police have a company account, the truckers have none.
+local companySeen = {}
+Onyx.OnCompanyMoneyChanged(function(...)
+    table.insert(companySeen, { ... })
+end)
+function steps.company(name)
+    local p = byName(name)
+    same(Onyx.GetCompanyMoney("police"), 0, "start")
+    for _, job in Onyx.GetJobs() do
+        same(job.account, job.name == "police" or job.name == "ambulance", `account of {job.name}`)
+    end
+    same(Onyx.AddCompanyMoney("police", 1000, "Grant"), 1000)
+    same(Onyx.RemoveCompanyMoney("police", 400), 600)
+    refuses("not_enough", Onyx.RemoveCompanyMoney("police", 601))
+    refuses("too_much", Onyx.AddCompanyMoney("police", 1e12))
+    for _, bad in { 0, -5, 1.5, 0 / 0, math.huge, 1e13, "5", false } do
+        refuses("bad_amount", Onyx.AddCompanyMoney("police", bad))
+        refuses("bad_amount", Onyx.RemoveCompanyMoney("police", bad))
+        refuses("bad_amount", p:PayCompany("police", "cash", bad))
+        refuses("bad_amount", p:PayFromCompany("police", "cash", bad))
+    end
+    refuses("bad_amount", Onyx.AddCompanyMoney("police"))
+    for _, none in { "trucker", "astronaut", "", "po lice", 5, false, {} } do
+        refuses("no_such_company", Onyx.GetCompanyMoney(none))
+        refuses("no_such_company", Onyx.AddCompanyMoney(none, 5))
+        refuses("no_such_company", Onyx.RemoveCompanyMoney(none, 5))
+        refuses("no_such_company", p:PayCompany(none, "cash", 5))
+        refuses("no_such_company", p:PayFromCompany(none, "cash", 5))
+    end
+    refuses("no_such_company", Onyx.GetCompanyMoney())
+    same(Onyx.GetCompanyMoney("police"), 600, "after what was refused")
+
+    -- Between a player and the company: both sides, or neither.
+    same({ p:PayCompany("police", "cash", 200, "Fine") }, { 300, 800 })
+    refuses("not_enough", p:PayCompany("police", "cash", 301))
+    refuses("no_such_account", p:PayCompany("police", "gold", 5))
+    refuses("no_such_account", p:PayFromCompany("police", "gold", 5))
+    refuses("not_enough", p:PayFromCompany("police", "bank", 801))
+    same({ Onyx.GetCompanyMoney("police"), p:GetMoney("cash"), p:GetMoney("bank") }, { 800, 300, 2500 }, "nothing half done")
+    same({ p:PayFromCompany("police", "bank", 800, "Bonus") }, { 3300, 0 })
+    refuses("not_enough", p:PayFromCompany("police", "bank", 1))
+    -- The player is full: the company keeps its money.
+    same(Onyx.AddCompanyMoney("police", 50), 50)
+    same(p:SetMoney("bank", 1e12), 1e12)
+    refuses("too_much", p:PayFromCompany("police", "bank", 1))
+    same(Onyx.GetCompanyMoney("police"), 50)
+    -- The company is full: the player keeps theirs.
+    same(Onyx.AddCompanyMoney("police", 1e12 - 50), 1e12)
+    refuses("too_much", p:PayCompany("police", "cash", 1))
+    same(p:GetMoney("cash"), 300)
+    same(Onyx.RemoveCompanyMoney("police", 1e12 - 750, "Back to earth"), 750)
+    same(p:SetMoney("bank", 3300), 3300)
+end
+
+function steps.companyevents(name)
+    local p = byName(name)
+    same(companySeen[1], { "police", 1000, 1000, "Grant" })
+    same(companySeen[2], { "police", 600, -400, "no reason given" })
+    same(companySeen[3], { "police", 800, 200, "Fine", p.source })
+    same(companySeen[4], { "police", 0, -800, "Bonus", p.source })
+    same(#companySeen, 7, "nothing is told of what was refused")
+end
+
+function steps.companyis(name, amount)
+    same(Onyx.GetCompanyMoney(name), tonumber(amount))
+end
+
+function steps.companyadd(name, amount)
+    same(type(Onyx.AddCompanyMoney(name, tonumber(amount), "More")), "number")
+end
+
+-- Both have a row of some 440 KiB to save, more than one transaction takes, and the
+-- second pays the company.
+function steps.companybig(a, b)
+    local big = string.rep("x", 8000)
+    for _, p in { byName(a), byName(b) } do
+        for i = 1, 55 do
+            same(p:Set(`big{i}`, big, { save = true }), true)
+        end
+    end
+    same({ byName(b):PayCompany("police", "cash", 100, "Fee") }, { 400, 100 })
+end
+
+function steps.companyloading()
+    refuses("loading", Onyx.GetCompanyMoney("police"))
+    refuses("loading", Onyx.AddCompanyMoney("police", 5))
+    refuses("loading", Onyx.RemoveCompanyMoney("police", 5))
+    refuses("loading", call("onyx", "PayCompany", 1, "police", "cash", 5))
+    refuses("loading", call("onyx", "PayFromCompany", 1, "police", "cash", 5))
+end
+
+function steps.companyxel(name)
+    local p = byName(name)
+    refuses("xel_keeps_it", Onyx.GetCompanyMoney("police"))
+    refuses("xel_keeps_it", Onyx.AddCompanyMoney("police", 5))
+    refuses("xel_keeps_it", Onyx.RemoveCompanyMoney("police", 5))
+    refuses("xel_keeps_it", p:PayCompany("police", "cash", 5))
+    refuses("xel_keeps_it", p:PayFromCompany("police", "cash", 5))
+end
+
 -- Ann starts with $500 cash and $2,500 in the bank.
 function steps.change(name)
     local p = byName(name)

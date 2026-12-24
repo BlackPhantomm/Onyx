@@ -17,6 +17,20 @@ function tries.change()
     return table.concat(why, " ")
 end
 
+-- A company's money, without the right to change money.
+function tries.company()
+    local p = Onyx.GetPlayers()[1]
+    local why = {}
+    for _, result in {
+        { Onyx.AddCompanyMoney("police", 5) }, { Onyx.RemoveCompanyMoney("police", 5) },
+        { p:PayCompany("police", "cash", 5) }, { p:PayFromCompany("police", "cash", 5) },
+        { Onyx.GetCompanyMoney("police") },
+    } do
+        table.insert(why, `{result[1]}:{result[2]}`)
+    end
+    return table.concat(why, " ")
+end
+
 function tries.reads()
     local p = Onyx.GetPlayers()[1]
     return `{p:GetMoney("cash")} {p:GetJob().name} {Onyx.IsAllowed("jobs")}`
