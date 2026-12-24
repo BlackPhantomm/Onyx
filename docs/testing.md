@@ -27,11 +27,11 @@ together are in its repo: `tests/onyx.test.mjs`.
 `tests/doors.test.mjs` needs Phantom Doorlock in the same way: `DOORLOCK=<its phantomdoorlock
 folder>`.
 
-Four of the files don't need the server:
+Five of the files don't need the server:
 
-- `tests/page.test.mjs`, `tests/characters_page.test.mjs` and `tests/cars_page.test.mjs`
-  click through the admin menu, the character screen, My cars, the garage and the impound
-  lot in a real browser. They need Playwright.
+- `tests/page.test.mjs`, `tests/characters_page.test.mjs`, `tests/cars_page.test.mjs` and
+  `tests/hud_page.test.mjs` click through the admin menu, the character screen, My cars, the
+  garage, the impound lot and the HUD in a real browser. They need Playwright.
   `SHOTS=<folder>` also saves pictures.
 - `tests/client.test.mjs` runs the scripts of the game's side with a stand-in for
   the game. It needs the [luau](https://github.com/luau-lang/luau/releases)
